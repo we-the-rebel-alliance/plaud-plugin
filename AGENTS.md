@@ -48,7 +48,8 @@ src/provider/             Plaud's endpoint and tool names; the host executor rea
 src/export/               the file writer, the renderer and the external_directory gate
 test/                     unit tests, the host suite on a fake Plaud, the pack test and the synthetic provider
 skills/                   plaud, plaud-export, plaud-digest
-docs/                     capabilities, accounts, configuration, automations, architecture, security
+mkdocs.yml                the docs site, on the Material theme, built strictly in CI
+docs/                     index, getting-started/, guides/, reference/, development/, and the generated pages
 fixtures/conformance.json the recorded answers the kit replays
 scripts/                  build.mjs, clean.mjs and the fixture recorder
 ```
@@ -95,6 +96,9 @@ scripts/                  build.mjs, clean.mjs and the fixture recorder
 
 Generated sections sit between `<!-- generated:<section> -->` and `<!-- /generated:<section> -->` markers; edit the
 manifest, not the section. Hand-written text is plain English: short sentences, one term per concept.
+
+The site is MkDocs Material, published from `docs/`, with its requirements pinned in `docs/requirements.txt`. CI builds
+it with `mkdocs build --strict`, so a broken link or a missing page fails `ci`.
 
 ## Forbidden
 
