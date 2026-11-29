@@ -5,12 +5,14 @@ GitHub-hosted runner, and every action is pinned by commit.
 
 ## The required check
 
-`ci` is the one required check. It needs the `docs` job, so a site that does not build fails `ci` as well.
+`ci` is the one required check. It needs `check` and `docs`, runs even when one of them failed or was cancelled
+(`if: always()`), and fails unless both succeeded, so a skipped job can never pass it.
 
 | Job | Runs |
 | --- | --- |
+| `check` | the whole gate: typecheck, bundle and the committed-`dist/` freshness check, the unit, host and pack suites, `plugin-kit check` and `plugin-kit docs --check` |
 | `docs` | `mkdocs build --strict` with the pinned requirements in `docs/requirements.txt` |
-| `ci` | the whole gate: typecheck, bundle and the committed-`dist/` freshness check, the unit, host and pack suites, `plugin-kit check` and `plugin-kit docs --check` |
+| `ci` | the aggregate: fails unless `check` and `docs` both succeeded |
 
 The gate is the same one a person runs locally with `npm ci --ignore-scripts && npm run check`; see
 [Testing](testing.md).

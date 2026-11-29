@@ -125,12 +125,25 @@ interface Job {
 }
 
 describe("CI", () => {
-  test("builds the site strictly on boxd-public, and the required ci check needs it", () => {
-    const workflow = parseYaml(read(".github/workflows/ci.yml")) as { readonly jobs?: Record<string, Job> }
-    const docs = workflow.jobs?.["docs"]
-    expect(docs?.["runs-on"]).toBe("boxd-public")
-    expect(docs?.steps?.some((step) => step.run?.includes("mkdocs build --strict"))).toBe(true)
-    expect(workflow.jobs?.["ci"]?.needs).toBe("docs")
+  const workflow = parseYaml(read(".github/workflows/ci.yml")) as { readonly jobs?: Record<string, Job> }
+  const jobs = workflow.jobs ?? {}
+
+  test("runs the gate and builds the site strictly on boxd-public", () => {
+    expect(jobs["check"]?.["runs-on"]).toBe("boxd-public")
+    expect(jobs["check"]?.steps?.some((step) => step.run?.includes("npm run check"))).toBe(true)
+    expect(jobs["docs"]?.["runs-on"]).toBe("boxd-public")
+    expect(jobs["docs"]?.steps?.some((step) => step.run?.includes("mkdocs build --strict"))).toBe(true)
+  })
+
+  test("makes the required ci check fail closed", () => {
+    const ci = jobs["ci"]
+    const needs = typeof ci?.needs === "string" ? [ci.needs] : (ci?.needs ?? [])
+    const gate = (ci?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    // A skipped required check reports a pass, so `ci` runs whatever happened and tests both results itself.
+    expect(ci?.if).toBe("always()")
+    expect([...needs].sort()).toEqual(["check", "docs"])
+    expect(gate).toContain('test "${{ needs.check.result }}" = "success"')
+    expect(gate).toContain('test "${{ needs.docs.result }}" = "success"')
   })
 
   test("publishes the site from a push to master, and only then", () => {

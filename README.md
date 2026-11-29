@@ -138,10 +138,10 @@ npm run check
 ```
 
 `npm run check` runs the whole gate: typecheck, bundle and the committed-`dist/` freshness check, the unit, host and
-pack suites, `plugin-kit check` and `plugin-kit docs --check`. CI runs the same gate in the `ci` job, after the `docs`
-job builds this site with `mkdocs build --strict`. [CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the
-manifest-first order for a new capability and the contract pin; [Testing](docs/development/testing.md) has the
-projects.
+pack suites, `plugin-kit check` and `plugin-kit docs --check`. CI runs the same gate in the `check` job, builds this
+site with `mkdocs build --strict` in the `docs` job, and the required `ci` job fails unless both pass.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the manifest-first order for a new capability and the
+contract pin; [Testing](docs/development/testing.md) has the projects.
 
 ## Release
 
