@@ -1,65 +1,67 @@
-# Plaud
+# Plaud plugin for OpenCode
 
-Plaud voice recordings for OpenCode, on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.
-Plaud's hosted MCP server holds the credentials and OpenCode owns the sign-in, one server per account alias. The plugin
-adds contract methods on top of it: an events source of recordings, a recent-recordings snapshot, `probe` and `status`,
-and one local export that writes a recording's audio, transcript or note to a file. Plaud's own MCP tools pass through
-unchanged.
+[![ci](https://github.com/we-the-rebel-alliance/plaud-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/plaud-plugin/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-we--the--rebel--alliance.github.io%2Fplaud--plugin-blue)](https://we-the-rebel-alliance.github.io/plaud-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/plaud-plugin?logo=github)](https://github.com/we-the-rebel-alliance/plaud-plugin/releases/latest)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow)](LICENSE)
 
-## Install
+Plaud records conversations on a small device and uploads them when its app connects. This plugin connects OpenCode to
+your recordings through Plaud's hosted MCP server, so an agent can list the newest ones, follow them as a cursor-based
+feed, and export one recording's audio, transcript or note to a local file. Plaud's own MCP tools pass through
+unchanged. It is for a person with a Plaud device who works in OpenCode, and it keeps several Plaud accounts apart,
+one per alias.
+
+## What it does
+
+- Follow an account's recordings as a cursor-based event feed, one `meeting` event per recording.
+- Read the newest recordings as a list snapshot, one line each: title, start (UTC) and length.
+- Export a recording's audio, one transcript block or its note tabs as Markdown to a local file.
+- Preview the exact file before it is written: `plan_export` names the path, `export` writes it.
+- Keep several Plaud accounts apart, one per alias, each with its own MCP sign-in.
+- Use Plaud's own five MCP tools unchanged, and read an account's state with `status` and `probe`.
+
+## Highlights
+
+- **Plaud's own tools, unchanged.** Its five MCP tools pass through, declared as reads and covered by the plugin's
+  access rules, per alias.
+- **A cursor that never invents an item.** The feed orders on `(timestamp, id)` and reports late recordings and an
+  expired lookback as a `gap`, so a consumer never fills one in.
+- **One account per alias.** `plaud` for the default, `plaud-<alias>` for the others, each signed in through `/mcps`.
+- **One ceiling for everything.** `access` is `all`, `ask-changes` or `read-only`; every read runs at every level, and
+  the export asks or is refused.
+- **A plan, then a commit.** `plan_export` writes nothing and names the exact file; `export` takes only the plan id.
+- **The host's own matcher.** The export evaluates `external_directory` rules exactly as OpenCode does, and an ask is a
+  refusal, so an unattended run never waits on a prompt.
+- **Provider text is data.** Every answer is marked `trust: "untrusted"`, a title that holds a secret is refused, and
+  no title ever chooses a tool.
+- **No runtime dependencies.** The built entry is committed, so the install needs no build step.
+
+## 30-second start
 
 ```sh
+# Install the plugin at the release tag.
 opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0
+
+# Open OpenCode, run /mcps, choose plaud and sign in, then ask:
+# "Export the transcript of my latest Plaud recording."
+opencode
 ```
 
-The plugin needs OpenCode `>=2.4.1 <2.5.0`; it refuses an untested release with `HOST_UNTESTED`, unless
-`allowUntestedHost` is set.
+The export lands in `~/Plaud/transcript/` unless [`exportRoots`](docs/configuration.md) says otherwise. OpenCode
+`>=2.4.1 <2.5.0` is the tested range; another release is refused with `HOST_UNTESTED` unless `allowUntestedHost` is
+set.
 
-## Sign in
+## Documentation
 
-The mechanism is `mcp`: Plaud's own server holds the credentials, and OpenCode keys the OAuth per server. Sign in once
-per alias through OpenCode's MCP sign-in:
+- **Getting started**: [installation](docs/getting-started/installation.md),
+  [quickstart](docs/getting-started/quickstart.md), [configuration](docs/configuration.md).
+- **Guides**: [accounts](docs/accounts.md), [exporting a recording](docs/guides/export.md),
+  [automations](docs/automations.md), [security](docs/security.md).
+- **Reference**: [capabilities](docs/capabilities.md), [errors](docs/reference/errors.md).
+- **Development**: [architecture](docs/architecture.md), [testing](docs/development/testing.md),
+  [CI](docs/development/ci.md), [release](docs/development/release.md).
 
-| Alias | MCP server |
-|---|---|
-| `default` | `plaud` |
-| `work` | `plaud-work` |
-| `personal` | `plaud-personal` |
-
-Configure the aliases in the plugin's options:
-
-```json
-{
-  "accounts": {
-    "default": {},
-    "work": {}
-  }
-}
-```
-
-With no `accounts` option there is one `default` account, on the `plaud` server. With more than one alias, a call that
-takes an account must name one; without one it is refused with `ACCOUNT_REQUIRED`. To keep the `default` server beside
-another alias, name `default` in the map as above.
-
-## Access
-
-`access` is `all` (the default), `ask-changes` or `read-only`. Every read runs at every level. The export is class
-`export` and effect `local`: it runs at `all`, asks at `ask-changes` and is refused at `read-only`. The export also
-writes only inside `exportRoots`, and outside the project only where the caller's `external_directory` rules allow it.
-
-## Options
-
-| Option | Default | Meaning |
-|---|---|---|
-| `access` | `all` | `all`, `ask-changes` or `read-only`. |
-| `accounts` | one `default` | One profile per alias; a Plaud profile has no fields. |
-| `allowUntestedHost` | `false` | Start outside `>=2.4.1 <2.5.0` instead of refusing. |
-| `url` | `https://mcp.plaud.ai/mcp` | The one Plaud MCP endpoint every account's server uses; plain `http` only on localhost. |
-| `exportRoots` | `["~/Plaud"]` | The folders an export may write in; the first holds the default destination. |
-| `maxAudioBytes` | `2147483648` | The largest audio file one export downloads. |
-| `exportTimeoutMs` | `1800000` | How long one export may take, in milliseconds. |
-
-The full table is in [Configuration](docs/configuration.md).
+The same pages are published at <https://we-the-rebel-alliance.github.io/plaud-plugin/>.
 
 ## Capabilities
 
@@ -100,6 +102,8 @@ None.
 
 ## Errors
 
+Every failure reads `CODE: What happened. Next step: What to do.`
+
 <!-- generated:errors -->
 | Code | Meaning |
 |---|---|
@@ -126,36 +130,28 @@ None.
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
 
-## Troubleshooting
+## Development
 
-- **A call says `ACCOUNT_REQUIRED`.** More than one alias is configured; pass `account: "work"` (or another alias the
-  next step lists). With one alias you can leave it out.
-- **A call says `NEEDS_SIGN_IN`.** Sign in to that alias's server (`plaud` or `plaud-<alias>`) through OpenCode's MCP
-  sign-in, then read `status`; a failed or disabled server is an `error` there with a reason.
-- **An export says `PERMISSION_DENIED`.** The destination is outside `exportRoots`, or it is outside the project and
-  the agent's or session's `external_directory` rules do not allow it. Add the folder to the rules or to
-  `exportRoots`; an ask is a refusal, so no prompt appears.
-- **An export says `INPUT_INVALID`.** A file already exists at the destination and the plan did not say `overwrite`, or
-  the destination is a folder or an export root itself.
-- **`events_list` says `UNAVAILABLE` and names a probe.** A page names its account's owner: call `probe` for that
-  account after a restart, then list again.
-- **A cursor is refused.** A cursor belongs to one plugin, source, account and scope. Read again with `since`, without
-  the cursor; do not reuse another account's cursor.
-- **`HOST_UNTESTED`.** The OpenCode release is outside the tested range; install 2.4.1, or set `allowUntestedHost`.
+```sh
+npm ci --ignore-scripts
+npm run check
+```
 
-## Docs
+`npm run check` runs the whole gate: typecheck, bundle and the committed-`dist/` freshness check, the unit, host and
+pack suites, `plugin-kit check` and `plugin-kit docs --check`. CI runs the same gate in the `ci` job, after the `docs`
+job builds this site with `mkdocs build --strict`. [CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the
+manifest-first order for a new capability and the contract pin; [Testing](docs/development/testing.md) has the
+projects.
 
-- [Capabilities](docs/capabilities.md)
-- [Accounts](docs/accounts.md)
-- [Configuration](docs/configuration.md)
-- [Automations](docs/automations.md)
-- [Architecture](docs/architecture.md)
-- [Security](docs/security.md)
+## Release
 
-## Working in this repository
+A release is a tag, not an npm package: `chore(release): prepare vX.Y.Z` in one pull request, then the owner pushes the
+tag. The release workflow checks that the tag names the version, runs the gate, and creates the GitHub Release with the
+packed tarball, the conformance report and `SHA256SUMS`. A consumer pins
+`github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`. See [Release](docs/development/release.md).
 
-- `src/index.ts` is the one entry: `Plugin.define`, the host gate, the accounts and one `register` call.
-- `src/handlers/` holds one file per method; `src/provider/` is the only place Plaud's endpoint and tool names live.
-- `dist/` is generated by `npm run bundle` and is committed, so an install needs no build.
-- `fixtures/conformance.json` is recorded from the synthetic two-account provider with `npm run fixtures`.
-- `npm run check` runs typecheck, build, unit, host, pack, `plugin-kit check` and `plugin-kit docs --check`.
+## Licence
+
+MIT. See [LICENSE](LICENSE).
+
+This plugin is not affiliated with or endorsed by Plaud.
