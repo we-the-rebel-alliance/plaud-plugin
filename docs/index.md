@@ -24,6 +24,7 @@ flowchart LR
 - [Configuration](configuration.md): every option and a full example.
 - [Accounts](accounts.md): one Plaud MCP server per alias.
 - [Exporting a recording](guides/export.md): the plan, the commit and where it may write.
+- [Contract](reference/contract.md): what this repository is for, publishes, consumes and who runs it.
 - [Capabilities](capabilities.md): the methods, the sources, the action and the pass-through tools.
 - [Errors](reference/errors.md): what each code means and what to do next.
 - [Security](security.md): what leaves the machine and what the plugin never does.

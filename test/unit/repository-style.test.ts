@@ -13,7 +13,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8")
 const exists = (path: string): boolean => existsSync(join(ROOT, path))
 
-const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"] as const
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"] as const
+
+/** The contract's five lines, in the order the standard states them. */
+const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
 /** The standard's legacy words, in prose: a fenced block, a comment and inline code are removed first. */
 const APP = ["Jel", "ly"].join("")
@@ -72,6 +75,15 @@ describe("the README", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
+  test("has the contract's five lines, in order, each with a statement", () => {
+    const section = /^##\s+Contract\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/m.exec(text)?.[1] ?? ""
+    const at = CONTRACT.map((label) => section.indexOf(`**${label}:**`))
+    expect(at.filter((index) => index < 0)).toEqual([])
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    const statements = CONTRACT.map((label) => new RegExp(`^- \\*\\*${label}:\\*\\* (.+)$`, "m").exec(section)?.[1]?.trim() ?? "")
+    expect(statements.every((statement) => statement !== "")).toBe(true)
+  })
+
   test("names every relative link, and each one resolves", () => {
     const links = [...text.matchAll(/\]\(([^)\s]+)\)/g)]
       .map((match) => match[1] ?? "")
@@ -96,6 +108,15 @@ describe("the docs site", () => {
     expect(nav.length).toBeGreaterThan(0)
     expect(nav.filter((page) => !exists(page))).toEqual([])
     expect(exists("docs/index.md")).toBe(true)
+  })
+
+  test("says the contract in full, under Reference", () => {
+    const page = "docs/reference/contract.md"
+    expect(exists(page)).toBe(true)
+    expect(read("mkdocs.yml")).toContain("Contract: reference/contract.md")
+    const at = CONTRACT.map((label) => read(page).indexOf(`**${label}:**`))
+    expect(at.filter((index) => index < 0)).toEqual([])
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
   test("is Material on the standard's theme, with its own nav", () => {
