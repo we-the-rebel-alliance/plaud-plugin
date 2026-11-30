@@ -41,7 +41,7 @@
             "account": "work",
             "owner": {
               "id": "plaud:user-work",
-              "label": "Ana"
+              "label": "ana@example.test"
             },
             "events": [
               {
@@ -101,7 +101,7 @@
                 "hash": "sha256:bfd1431783644a821b77413254c7a4441532e772acac6397181ce1099b8514dd"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAifQ",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6ImFuYUBleGFtcGxlLnRlc3QiLCJ0IjoxNzk0MzgwNDAwMDAwLCJpIjoidy01IiwiZiI6MTc5MzQ5MTIwMDAwMCwiYyI6MTc5MzQ5MTIwMDAwMCwibiI6MTc5NTEzMjgwMDAwMCwiayI6IkFHV3IxT3FENjQtUWdweFY4VWZwIn0",
             "more": false,
             "trust": "untrusted",
             "refused": [
@@ -164,10 +164,10 @@
             "account": "work",
             "owner": {
               "id": "plaud:user-work",
-              "label": "Ana"
+              "label": "ana@example.test"
             },
             "events": [],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTUxMzI4MDAwMDAsImkiOiIiLCJmIjoxNzk1MTMyODAwMDAwLCJjIjoxNzk1MTMyODAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiIn0",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6ImFuYUBleGFtcGxlLnRlc3QiLCJ0IjoxNzk1MTMyODAwMDAwLCJpIjoiIiwiZiI6MTc5NTEzMjgwMDAwMCwiYyI6MTc5NTEzMjgwMDAwMCwibiI6MTc5NTEzMjgwMDAwMCwiayI6IiJ9",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/plaud-plugin",
@@ -178,7 +178,7 @@
           "input": {
             "source": "recordings",
             "account": "personal",
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAifQ"
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6ImFuYUBleGFtcGxlLnRlc3QiLCJ0IjoxNzk0MzgwNDAwMDAwLCJpIjoidy01IiwiZiI6MTc5MzQ5MTIwMDAwMCwiYyI6MTc5MzQ5MTIwMDAwMCwibiI6MTc5NTEzMjgwMDAwMCwiayI6IkFHV3IxT3FENjQtUWdweFY4VWZwIn0"
           },
           "expect": "CURSOR_INVALID",
           "refuses": "CURSOR_INVALID: the cursor was not issued by events_list for the recordings of the Plaud account \"personal\". Next step: Start again: call events_list for \"personal\" with since, without a cursor."
@@ -202,7 +202,7 @@
           "account": "work",
           "owner": {
             "id": "plaud:user-work",
-            "label": "Ana"
+            "label": "ana@example.test"
           },
           "trust": "untrusted"
         }
@@ -219,7 +219,7 @@
           "account": "work",
           "owner": {
             "id": "plaud:user-work",
-            "label": "Ana"
+            "label": "ana@example.test"
           },
           "trust": "untrusted"
         }
@@ -274,7 +274,7 @@
           "state": "ready",
           "owner": {
             "id": "plaud:user-work",
-            "label": "Ana"
+            "label": "ana@example.test"
           }
         },
         {

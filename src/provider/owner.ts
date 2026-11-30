@@ -7,7 +7,8 @@ const LABEL_MAX = 200
 
 /**
  * The signed-in account from `get_current_user`: `plaud:` and its user id (or its email when Plaud gives no id), and
- * the nickname, name or email as the label. Undefined when Plaud names neither an id nor an email.
+ * the email as the label, or the nickname, name or id when Plaud gives no email. Undefined when Plaud names neither an
+ * id nor an email.
  */
 export function ownerOf(payload: unknown): Owner | undefined {
   const user = isRecord(payload) && isRecord(payload["data"]) ? payload["data"] : payload
@@ -15,6 +16,6 @@ export function ownerOf(payload: unknown): Owner | undefined {
   const email = nonEmpty(user["email"])?.toLowerCase()
   const id = nonEmpty(user["id"]) ?? nonEmpty(user["user_id"]) ?? (/^[^\s@]+@[^\s@]+$/.test(email ?? "") ? email : undefined)
   if (id === undefined) return undefined
-  const label = nonEmpty(user["nickname"]) ?? nonEmpty(user["name"]) ?? email ?? id
+  const label = email ?? nonEmpty(user["nickname"]) ?? nonEmpty(user["name"]) ?? id
   return { id: `plaud:${id.trim()}`, label: label.replace(/\s+/g, " ").trim().slice(0, LABEL_MAX) || id }
 }

@@ -111,17 +111,20 @@ describe("doors", () => {
     expect(await host.call(sessionID, "plaud_recent", { account: "personal" }, "build")).toMatchObject({ ok: true })
   })
 
-  it("answers status over RPC under the id plaud", async () => {
+  it("answers status over RPC under the id plaud, naming each account's owner", async () => {
     const sessionID = await host.session()
+    const before = host.fake.calls.length
     const status = (await rpc(host).status({ sessionID, input: {} }, { location: host.location })) as Record<string, unknown>
+    const read = host.fake.calls.slice(before).filter((call) => call.tool === "get_current_user")
+    expect(read.map((call) => call.arguments)).toEqual([{}, {}])
     expect(status).toMatchObject({
       name: "plaud",
       version: "0.0.0",
       host: { version: host.sdkVersion, range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
       state: "ready",
       accounts: [
-        { alias: "work", state: "ready" },
-        { alias: "personal", state: "ready" },
+        { alias: "work", state: "ready", owner: { id: "plaud:user-1", label: "Fixture" } },
+        { alias: "personal", state: "ready", owner: { id: "plaud:user-1", label: "Fixture" } },
       ],
       nextStep: null,
     })

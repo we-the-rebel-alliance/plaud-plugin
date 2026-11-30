@@ -30,8 +30,8 @@ an export root itself. Plan again with the flag, or name another file.
 
 ## `events_list` says `UNAVAILABLE` and names a probe
 
-A page names its account's owner, and the plugin keeps the owner only after a `probe`. Call `probe` for that account
-after a restart, then list again.
+A page names its account's owner, and the plugin keeps the owner only after a `probe` or a `status` read. Call
+`probe` for that account after a restart, then list again.
 
 ## A cursor is refused
 

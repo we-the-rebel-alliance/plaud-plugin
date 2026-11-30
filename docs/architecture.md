@@ -67,8 +67,8 @@ check a plugin's own file write, so the plugin checks the rules the host would e
 ## State and caching
 
 The plugin keeps no content cache and no credential. A consumer keeps its cursor; the plugin binds it to the account and
-refuses one another account presents. The only state the plugin keeps is each account's owner, as its last `probe` read
-it, so `status` and the pages name the same owner.
+refuses one another account presents. The only state the plugin keeps is each account's owner, as its last `probe` or
+`status` read it, so `status` and the pages name the same owner.
 
 ## Build
 

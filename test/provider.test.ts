@@ -98,10 +98,11 @@ describe("noteTabs", () => {
 })
 
 describe("ownerOf", () => {
-  it("uses the plaud scheme, prefers the user id and reads the nickname as the label", () => {
-    expect(ownerOf({ data: { id: "user-1", nickname: "Ana", email: "Ana@example.test" } })).toEqual({ id: "plaud:user-1", label: "Ana" })
+  it("uses the plaud scheme, prefers the user id, and labels with the email or the name Plaud gives", () => {
+    expect(ownerOf({ data: { id: "user-1", nickname: "Ana", email: "Ana@example.test" } })).toEqual({ id: "plaud:user-1", label: "ana@example.test" })
     expect(ownerOf({ user_id: "u-2", name: "Sam" })).toEqual({ id: "plaud:u-2", label: "Sam" })
     expect(ownerOf({ email: "sam@example.test" })).toEqual({ id: "plaud:sam@example.test", label: "sam@example.test" })
+    expect(ownerOf({ id: "user-3", nickname: "Ana" })).toEqual({ id: "plaud:user-3", label: "Ana" })
   })
 
   it("answers undefined when Plaud names neither an id nor an email", () => {

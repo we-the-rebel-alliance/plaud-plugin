@@ -27,9 +27,13 @@ silent restart.
 
 ## Status
 
-`status` lists every alias in the order the options name them, with `ready`, `needs_sign_in` or `error`, and the owner
-once `probe` has named it. The state comes from OpenCode's own MCP list: connected is `ready`, a sign-in needed is
+`status` lists every alias in the order the options name them, with `ready`, `needs_sign_in` or `error` and the
+signed-in owner. For each ready account it reads the owner from Plaud's `get_current_user`, so the entry names the
+person's email, or their name when Plaud gives no email, without a `probe` first. A read that fails leaves the owner
+out rather than failing status. The state comes from OpenCode's own MCP list: connected is `ready`, a sign-in needed is
 `needs_sign_in`, a failed or disabled server is `error` with a redacted one-line reason.
+
+The owner is kept per account for the pages, and `probe` refreshes one account's owner on demand.
 
 ## Pass-through tools
 

@@ -20690,7 +20690,7 @@ function ownerOf(payload) {
   const email3 = nonEmpty2(user["email"])?.toLowerCase();
   const id = nonEmpty2(user["id"]) ?? nonEmpty2(user["user_id"]) ?? (/^[^\s@]+@[^\s@]+$/.test(email3 ?? "") ? email3 : void 0);
   if (id === void 0) return void 0;
-  const label = nonEmpty2(user["nickname"]) ?? nonEmpty2(user["name"]) ?? email3 ?? id;
+  const label = email3 ?? nonEmpty2(user["nickname"]) ?? nonEmpty2(user["name"]) ?? id;
   return { id: `plaud:${id.trim()}`, label: label.replace(/\s+/g, " ").trim().slice(0, LABEL_MAX) || id };
 }
 
@@ -20815,14 +20815,14 @@ var utcDay2 = (time3) => new Date(time3).toISOString().slice(0, 10);
 // src/handlers/status.ts
 function statusHandler(runtime) {
   return {
-    description: "Read the plugin's version, its OpenCode host range, every account alias and any next step.",
+    description: "Read the plugin's version, its OpenCode host range, every account alias and its signed-in owner, and any next step.",
     input: EMPTY,
     output: STATUS_SCHEMA,
     async run(_input, call) {
       const signals = {};
       for (const account of runtime.accounts) {
         const signal = await runtime.accountSignal(account.alias);
-        const owner = runtime.owners.get(account.alias);
+        const owner = await ownerFor(runtime, account.alias, signal, call);
         signals[account.alias] = { ...signal, ...owner === void 0 ? {} : { owner } };
       }
       return statusAnswer({
@@ -20836,6 +20836,17 @@ function statusHandler(runtime) {
       });
     }
   };
+}
+async function ownerFor(runtime, account, signal, call) {
+  const kept = runtime.owners.get(account);
+  if (signal.state !== "ready") return kept;
+  try {
+    const owner = ownerOf(await runtime.provider.read(account, TOOLS.user, {}, call));
+    if (owner !== void 0) runtime.owners.set(account, owner);
+    return owner ?? kept;
+  } catch {
+    return kept;
+  }
 }
 
 // src/handlers/index.ts
