@@ -20,6 +20,21 @@ one per alias.
 - Keep several Plaud accounts apart, one per alias, each with its own MCP sign-in.
 - Use Plaud's own five MCP tools unchanged, and read an account's state with `status` and `probe`.
 
+## Contract
+
+- **For:** a person with a Plaud device who works in OpenCode: follow an account's recordings as events, read the
+  newest as a list, and export one recording's audio, transcript or note to a local file, one account per alias.
+- **Not for:** recording, transcribing, storing or managing Plaud's content and accounts; Plaud's app and hosted
+  service own that. It is not another vendor's connector: each lives in its own `<vendor>-plugin` repository.
+- **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
+  its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
+  Nothing on npm.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.0.0`, pinned by tag and commit
+  `f7f0e011f6c036766e721ead9d4d902587e04c44`; OpenCode's public plugin API `2.4.1`, tested `>=2.4.1 <2.5.0`; and
+  Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
+- **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
+  `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
+
 ## Highlights
 
 - **Plaud's own tools, unchanged.** Its five MCP tools pass through, declared as reads and covered by the plugin's
@@ -57,7 +72,8 @@ set.
   [quickstart](docs/getting-started/quickstart.md), [configuration](docs/configuration.md).
 - **Guides**: [accounts](docs/accounts.md), [exporting a recording](docs/guides/export.md),
   [automations](docs/automations.md), [security](docs/security.md).
-- **Reference**: [capabilities](docs/capabilities.md), [errors](docs/reference/errors.md).
+- **Reference**: [contract](docs/reference/contract.md), [capabilities](docs/capabilities.md),
+  [errors](docs/reference/errors.md).
 - **Development**: [architecture](docs/architecture.md), [testing](docs/development/testing.md),
   [CI](docs/development/ci.md), [release](docs/development/release.md).
 
