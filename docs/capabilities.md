@@ -39,8 +39,10 @@ None.
 
 ## Notes
 
-- **`status`** reads no account. It reports the plugin's version, the OpenCode host range, one entry per alias, the
-  agents whose rules lack the generated access rules, and one next step. It carries no recording and no credential.
+- **`status`** takes no account. It reports the plugin's version, the OpenCode host range, one entry per alias with its
+  signed-in owner, the agents whose rules lack the generated access rules, and one next step. It reads each ready
+  account's owner from Plaud's `get_current_user`: the email, or the name when Plaud gives no email. A read that fails
+  leaves the owner out rather than failing status. It carries no recording and no credential.
 - **`probe`** reads one account's owner from Plaud's `get_current_user`, under the `plaud:` scheme. It reads no
   recording. The owner is kept per account, so `status` and every page name the same one.
 - **`events_list`** reads `plaud.recordings` for one account, oldest first: one event per recording, kind `meeting`,

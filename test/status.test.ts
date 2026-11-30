@@ -3,6 +3,7 @@ import { STATUS_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { checkManifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { describe, expect, it } from "vitest"
 import { run, runtimeFor } from "./support/handlers.js"
+import { createFakeProvider } from "./fixtures/plaud-provider.js"
 import { signalFor } from "../src/accounts.js"
 import { manifest, packageName, version } from "../src/manifest.js"
 
@@ -19,7 +20,6 @@ interface Status {
 describe("status", () => {
   it("answers the manifest's name, the versions, one entry per alias and a next step of null", async () => {
     const runtime = runtimeFor()
-    await run(runtime, "probe", { source: "recordings" }, "work")
     const status = (await run(runtime, "status", {})) as Status
     expect(status).toEqual({
       name: "plaud",
@@ -27,8 +27,8 @@ describe("status", () => {
       host: { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
       state: "ready",
       accounts: [
-        { alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "Ana" } },
-        { alias: "personal", state: "ready" },
+        { alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "ana@example.test" } },
+        { alias: "personal", state: "ready", owner: { id: "plaud:user-personal", label: "Sam" } },
       ],
       unguardedAgents: [],
       nextStep: null,
@@ -36,6 +36,45 @@ describe("status", () => {
     expect(checkManifest(manifest).ok).toBe(true)
     expect(packageName).toBe("@we-the-rebel-alliance/plaud-plugin")
     expect(STATUS_SCHEMA).toBeDefined()
+  })
+
+  it("reads each ready account's owner, and keeps it for the pages", async () => {
+    const runtime = runtimeFor()
+    await run(runtime, "status", {})
+    expect((runtime.provider as ReturnType<typeof createFakeProvider>).calls).toEqual([
+      { account: "work", tool: "get_current_user", args: {} },
+      { account: "personal", tool: "get_current_user", args: {} },
+    ])
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "ana@example.test" })
+    expect(runtime.owners.get("personal")).toEqual({ id: "plaud:user-personal", label: "Sam" })
+  })
+
+  it("keeps the owner a probe named when the identity read fails", async () => {
+    const provider = createFakeProvider()
+    const runtime = runtimeFor({ provider })
+    await run(runtime, "probe", { source: "recordings" }, "work")
+    const read = provider.read.bind(provider)
+    provider.read = async (account, tool, args, call) => {
+      if (account === "work" && tool === "get_current_user") throw new Error("offline")
+      return read(account, tool, args, call)
+    }
+    const status = (await run(runtime, "status", {})) as Status
+    expect(status.accounts[0]).toEqual({ alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "ana@example.test" } })
+    expect(status.accounts[1]).toEqual({ alias: "personal", state: "ready", owner: { id: "plaud:user-personal", label: "Sam" } })
+  })
+
+  it("still answers when Plaud cannot name an account, leaving its owner out", async () => {
+    const provider = createFakeProvider()
+    provider.read = async () => {
+      throw new Error("offline")
+    }
+    const runtime = runtimeFor({ provider })
+    const status = (await run(runtime, "status", {})) as Status
+    expect(status.state).toBe("ready")
+    expect(status.accounts).toEqual([
+      { alias: "work", state: "ready" },
+      { alias: "personal", state: "ready" },
+    ])
   })
 
   it("says needs_sign_in when an alias has not signed in", async () => {

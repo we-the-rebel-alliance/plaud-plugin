@@ -232,10 +232,10 @@ function recordingsCursor(account: string, owner: EventsOwner, position: Key, lo
   }
 }
 
-/** The declared source's page. It reads only list_files: the owner is the one the account's last probe named, or the cursor's. */
+/** The declared source's page. It reads only list_files: the owner is the one the account's last probe or status read, or the cursor's. */
 async function recordingsPage(read: Read, request: EventsListRequest, account: string, kept: Owners, now: number, packageName: string): Promise<EventsListResult> {
-  // The owner is only ever the one a probe in this process read from Plaud: a cursor's owner is no signature, and after
-  // a restart the account may be signed in to another user.
+  // The owner is only ever the one a probe or status in this process read from Plaud: a cursor's owner is no signature,
+  // and after a restart the account may be signed in to another user.
   const owner = kept.get(account)
   if (owner === undefined) {
     throw new SourceError({

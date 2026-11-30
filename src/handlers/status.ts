@@ -2,25 +2,28 @@
  * `status`: what a person and an app read before anything else. It carries no content and no credential.
  *
  * The answer is the contract's `statusAnswer`, built from the manifest, the versions, one entry per alias, the problems
- * setup recorded and what `call.unguardedAgents()` answered. Every value comes from the call or from setup: nothing is
- * written after `register` returns.
+ * setup recorded and what `call.unguardedAgents()` answered. Each ready account's owner is read from Plaud through the
+ * provider and kept for the pages; a read that fails leaves the owner out instead of failing status.
  */
 import { accountStatuses, statusAnswer, STATUS_SCHEMA, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { TOOLS } from "../provider/client.js"
+import { ownerOf } from "../provider/owner.js"
 import { EMPTY } from "./shared.js"
 import type { HandlerRuntime } from "./runtime.js"
 
-/** `status`: name, version, host, state, one entry per alias, unguarded agents and a next step. */
+/** `status`: name, version, host, state, one entry per alias with its signed-in owner, unguarded agents and a next step. */
 export function statusHandler(runtime: HandlerRuntime): MethodHandler {
   return {
-    description: "Read the plugin's version, its OpenCode host range, every account alias and any next step.",
+    description: "Read the plugin's version, its OpenCode host range, every account alias and its signed-in owner, and any next step.",
     input: EMPTY,
     output: STATUS_SCHEMA,
     async run(_input, call) {
       const signals: Record<string, AccountSignal> = {}
       for (const account of runtime.accounts) {
         const signal = await runtime.accountSignal(account.alias)
-        const owner = runtime.owners.get(account.alias)
+        const owner = await ownerFor(runtime, account.alias, signal, call)
         signals[account.alias] = { ...signal, ...(owner === undefined ? {} : { owner }) }
       }
       return statusAnswer({
@@ -33,5 +36,22 @@ export function statusHandler(runtime: HandlerRuntime): MethodHandler {
         unguardedAgents: await call.unguardedAgents(),
       })
     },
+  }
+}
+
+/**
+ * One account's signed-in owner: read from Plaud while the account is ready, so status names who it is without a
+ * person probing first. A failed read leaves the owner out rather than failing status, and falls back to the one a
+ * probe or an earlier status kept.
+ */
+async function ownerFor(runtime: HandlerRuntime, account: string, signal: AccountSignal, call: MethodCall): Promise<Owner | undefined> {
+  const kept = runtime.owners.get(account)
+  if (signal.state !== "ready") return kept
+  try {
+    const owner = ownerOf(await runtime.provider.read(account, TOOLS.user, {}, call))
+    if (owner !== undefined) runtime.owners.set(account, owner)
+    return owner ?? kept
+  } catch {
+    return kept
   }
 }

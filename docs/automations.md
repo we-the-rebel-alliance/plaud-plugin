@@ -27,5 +27,5 @@ state.cursor = page.cursor
 ```
 
 A cursor is bound to its plugin, source, account and scope. Do not share one between accounts: the plugin refuses it
-with `CURSOR_INVALID`. A listing names its owner, so call `tools.plaud.probe` once per account after a restart, before
-the first listing.
+with `CURSOR_INVALID`. A listing names its owner, so call `tools.plaud.probe` once per account after a restart, or read
+`tools.plaud.status`, before the first listing.

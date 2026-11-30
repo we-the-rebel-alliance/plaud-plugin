@@ -24,7 +24,8 @@ every call. Without one the call is refused with `ACCOUNT_REQUIRED`; an alias th
   an automation, not for a quick answer; pass the `cursor` a page returned to read what follows it.
 - `tools.plaud.probe` reads whose the account is, and nothing recorded. Call it after a restart, before the first
   `events_list` of an account: a page names its owner.
-- `tools.plaud.status` reports the plugin's version, host, aliases and any next step. It needs no account.
+- `tools.plaud.status` reports the plugin's version, host, aliases with their signed-in owners, and any next step. It
+  needs no account.
 
 Plaud's own MCP tools are there too, as the account server's tools (`list_files`, `get_file`, `get_note`,
 `get_transcript`, `get_current_user`). Prefer the plugin's methods: they take an account, bind the cursor and mark the
