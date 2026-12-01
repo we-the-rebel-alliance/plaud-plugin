@@ -13,8 +13,9 @@ step.
 ## What the tag does
 
 The release workflow checks that the tag names the version in `package.json`, runs the same gate as `ci`, packs the
-tarball with `plugin-kit check --json` and `SHA256SUMS`, and creates the GitHub Release with those files. A tag that
-names another version fails before anything is published.
+tarball with `plugin-kit check --json` and `SHA256SUMS`, and checks the files against `SHA256SUMS` before it creates the
+GitHub Release with those files. Each sum names its file by bare name, so `sha256sum -c SHA256SUMS` passes in the folder
+a person downloads. A tag that names another version fails before anything is published.
 
 ## Installing a release
 
