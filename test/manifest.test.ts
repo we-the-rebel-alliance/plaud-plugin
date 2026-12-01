@@ -15,9 +15,10 @@ describe("the package", () => {
     expect(version).toBe("0.0.1")
     expect(pkg).not.toHaveProperty("dependencies")
     expect(pkg).not.toHaveProperty("peerDependencies")
-    // Only the package's own keys: the manifest is capabilities, and a legacy key is refused by the validator.
+    // Only the package's own keys: the manifest is capabilities, and a legacy key is refused by the validator. The
+    // `overrides` entry is npm's, and `test/unit/dependencies.test.ts` holds it to cross-spawn's advisory floor.
     expect(Object.keys(pkg).sort()).toEqual(
-      ["bugs", "capabilities", "description", "devDependencies", "engines", "exports", "files", "homepage", "keywords", "license", "name", "repository", "scripts", "type", "version"].sort(),
+      ["bugs", "capabilities", "description", "devDependencies", "engines", "exports", "files", "homepage", "keywords", "license", "name", "overrides", "repository", "scripts", "type", "version"].sort(),
     )
     expect(Object.keys(pkg).filter((key) => /^(pre|post)?(install|prepare|pack|publish)/.test(key))).toEqual([])
   })
