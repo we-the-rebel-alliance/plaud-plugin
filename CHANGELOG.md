@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.2 (2026-12-01)
+
+- The plugin runs on plugin-contract v0.1.1, and `status` writes the contract's account events: `account.signed_in.v1`
+  when an account becomes ready, `account.signed_out.v1` when a ready account needs a new sign-in, and
+  `account.needs_sign_in.v1` for one that has never signed in.
+- The `cross-spawn` command-injection advisory, GHSA-ghv9-86vm-4v8m, is resolved: the lockfile holds 7.1.2 instead of
+  7.0.6.
+- The release's `SHA256SUMS` names each file by its bare name, so `sha256sum -c SHA256SUMS` passes in the folder a person
+  downloads.
+
 ## 0.0.1 (2026-11-30)
 
 - `status` names each signed-in account by its email, or its name when Plaud gives no email, without a `probe` first.
