@@ -5,7 +5,7 @@
  * setup recorded and what `call.unguardedAgents()` answered. Each ready account's owner is read from Plaud through the
  * provider and kept for the pages; a read that fails leaves the owner out instead of failing status.
  */
-import { accountStatuses, statusAnswer, STATUS_SCHEMA, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountStatuses, createAccountTelemetry, statusAnswer, STATUS_SCHEMA, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { TOOLS } from "../provider/client.js"
@@ -15,6 +15,8 @@ import type { HandlerRuntime } from "./runtime.js"
 
 /** `status`: name, version, host, state, one entry per alias with its signed-in owner, unguarded agents and a next step. */
 export function statusHandler(runtime: HandlerRuntime): MethodHandler {
+  // One recorder for the plugin's lifetime: it writes an account event only when that account's state changes.
+  const accountEvents = createAccountTelemetry(runtime.manifest, { version: runtime.version })
   return {
     description: "Read the plugin's version, its OpenCode host range, every account alias and its signed-in owner, and any next step.",
     input: EMPTY,
@@ -26,11 +28,13 @@ export function statusHandler(runtime: HandlerRuntime): MethodHandler {
         const owner = await ownerFor(runtime, account.alias, signal, call)
         signals[account.alias] = { ...signal, ...(owner === undefined ? {} : { owner }) }
       }
+      const statuses = accountStatuses(runtime.accounts, signals)
+      accountEvents.record(statuses)
       return statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,
         hostVersion: runtime.hostVersion,
-        accounts: accountStatuses(runtime.accounts, signals),
+        accounts: statuses,
         problems: runtime.accountProblems,
         // A failed agent list is unknown, never zero: statusAnswer turns `{ ok: false, error }` into a problem.
         unguardedAgents: await call.unguardedAgents(),

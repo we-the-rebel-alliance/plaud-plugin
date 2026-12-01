@@ -6,9 +6,14 @@
  * The provider is deterministic, so every recorded answer can be rebuilt. A plugin with real accounts records with
  * `npx plugin-kit record --account <alias>` instead; this script stays because its accounts are synthetic by design.
  */
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { manifest, packageName } from "../src/manifest.js"
 import { refusal, run, runtimeFor } from "../test/support/handlers.js"
+
+// `status` appends account telemetry to the contract's local log. Keep this recording out of the developer's own log.
+process.env["XDG_DATA_HOME"] = mkdtempSync(join(tmpdir(), "plaud-fixture-events-"))
 
 const runtime = runtimeFor()
 const since = "2026-11-01T00:00:00.000Z"
