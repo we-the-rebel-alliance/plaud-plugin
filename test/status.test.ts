@@ -1,11 +1,15 @@
 /** `status`: the contract's answer, the account states and the unguarded agents. */
+import { join } from "node:path"
 import { STATUS_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { checkManifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { createEventLog, type TelemetryEvent } from "@we-the-rebel-alliance/plugin-contract/telemetry"
 import { describe, expect, it } from "vitest"
-import { run, runtimeFor } from "./support/handlers.js"
+import { handlersFor } from "../src/handlers/index.js"
+import { callFor, run, runtimeFor } from "./support/handlers.js"
 import { createFakeProvider } from "./fixtures/plaud-provider.js"
 import { signalFor } from "../src/accounts.js"
 import { manifest, packageName, version } from "../src/manifest.js"
+import { tempDir } from "./temp-dirs.js"
 
 interface Status {
   name: string
@@ -97,6 +101,53 @@ describe("status", () => {
     const runtime = runtimeFor()
     const answer = await run(runtime, "status", {})
     expect((answer as Status).unguardedAgents).toEqual([])
+  })
+})
+
+describe("status account telemetry", () => {
+  /** One written event, as the log records it: the type, and the account it names. */
+  function accountEvent(event: TelemetryEvent): { type: string; account: unknown } {
+    return { type: event.type, account: event.data["account"]?.value }
+  }
+
+  it("writes one event when a status changes an account, and none when the list repeats", async () => {
+    const data = tempDir("plaud-status-events-")
+    const previous = process.env["XDG_DATA_HOME"]
+    process.env["XDG_DATA_HOME"] = data
+    try {
+      let work: "ready" | "needs_sign_in" = "ready"
+      const runtime = runtimeFor({
+        accountSignal: async (alias) =>
+          alias === "work"
+            ? work === "ready"
+              ? { state: "ready" }
+              : { state: "needs_sign_in", reason: "Sign in to this account's server in OpenCode." }
+            : { state: "ready" },
+      })
+      // One table for the whole test, as `register` holds one for the plugin's lifetime.
+      const status = handlersFor(runtime).status!
+      const log = createEventLog({ path: join(data, "opencode", "plugin-data", "plaud", "events.jsonl") })
+
+      await status.run({}, callFor("work"))
+      expect(log.read().map(accountEvent)).toEqual([
+        { type: "account.signed_in.v1", account: "work" },
+        { type: "account.signed_in.v1", account: "personal" },
+      ])
+
+      await status.run({}, callFor("work"))
+      expect(log.read()).toHaveLength(2)
+
+      work = "needs_sign_in"
+      await status.run({}, callFor("work"))
+      expect(log.read().map(accountEvent)).toEqual([
+        { type: "account.signed_in.v1", account: "work" },
+        { type: "account.signed_in.v1", account: "personal" },
+        { type: "account.signed_out.v1", account: "work" },
+      ])
+    } finally {
+      if (previous === undefined) delete process.env["XDG_DATA_HOME"]
+      else process.env["XDG_DATA_HOME"] = previous
+    }
   })
 })
 

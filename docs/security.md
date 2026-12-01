@@ -8,7 +8,8 @@ and nothing else. An audio export downloads the signed link Plaud answers, follo
 https (plain http only on localhost) with no user name or password, and a local address may not be reached through a link
 that was not local.
 
-Nothing else leaves the machine. There is no telemetry and no second service.
+Nothing else leaves the machine. The plugin writes the contract's event envelope to a local, append-only JSON Lines log
+under OpenCode's data directory; it exports that log nowhere and runs no second service.
 
 ## Credentials
 
