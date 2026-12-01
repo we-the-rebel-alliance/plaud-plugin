@@ -55,7 +55,7 @@ one per alias.
 
 ```sh
 # Install the plugin at the release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.1
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."

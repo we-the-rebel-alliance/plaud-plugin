@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.1 (2026-11-30)
+
+- `status` names each signed-in account by its email, or its name when Plaud gives no email, without a `probe` first.
+
 ## 0.0.0 (2026-11-25)
 
 The release, on plugin-contract v0.
