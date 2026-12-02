@@ -1,7 +1,8 @@
 {
   "name": "@we-the-rebel-alliance/plaud-plugin",
   "version": "0.0.2",
-  "description": "Plaud voice recordings: an events source, a recent-recordings snapshot and a local export through Plaud's MCP server.",
+  "description": "Plaud voice recordings: an events source, a recent-recordings snapshot and a local export through Plaud's MCP server",
+  "private": true,
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -307,6 +308,7 @@
   },
   "scripts": {
     "clean": "node scripts/clean.mjs",
+    "lint": "biome check .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json",
     "test": "vitest run --project unit",
     "test:host": "vitest run --project host",
@@ -318,12 +320,13 @@
     "bundle": "npm run clean && node scripts/build.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@opencode/client": "2.4.1",
     "@opencode/core": "2.4.1",
     "@opencode/plugin": "2.4.1",
     "@opencode/sdk": "2.4.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "github:we-the-rebel-alliance/plugin-contract#v0.1.1",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.1.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.0.5",

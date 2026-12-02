@@ -15,16 +15,18 @@ describe("the package", () => {
     expect(version).toBe("0.0.2")
     expect(pkg).not.toHaveProperty("dependencies")
     expect(pkg).not.toHaveProperty("peerDependencies")
+    // The org publishes no package to npm (decision 0034): the Release is the publication.
+    expect(pkg["private"]).toBe(true)
     // Only the package's own keys: the manifest is capabilities, and a legacy key is refused by the validator. The
     // `overrides` entry is npm's, and `test/unit/dependencies.test.ts` holds it to cross-spawn's advisory floor.
     expect(Object.keys(pkg).sort()).toEqual(
-      ["bugs", "capabilities", "description", "devDependencies", "engines", "exports", "files", "homepage", "keywords", "license", "name", "overrides", "repository", "scripts", "type", "version"].sort(),
+      ["bugs", "capabilities", "description", "devDependencies", "engines", "exports", "files", "homepage", "keywords", "license", "name", "overrides", "private", "repository", "scripts", "type", "version"].sort(),
     )
     expect(Object.keys(pkg).filter((key) => /^(pre|post)?(install|prepare|pack|publish)/.test(key))).toEqual([])
   })
 
   it("pins the contract and OpenCode 2.4.1 as dev dependencies", () => {
-    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("github:we-the-rebel-alliance/plugin-contract#v0.1.1")
+    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.1.1")
     for (const name of ["@opencode/plugin", "@opencode/sdk", "@opencode/client"]) expect(pkg.devDependencies[name]).toBe("2.4.1")
   })
 

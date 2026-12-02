@@ -21497,7 +21497,7 @@ var LIST_CAP = 50;
 var LIST_WINDOW_MS = 40 * 864e5;
 var PAGE_SIZE2 = 20;
 var MAX_PAGES2 = 50;
-var CONTROL3 = /[\u0000-\u001F\u007F-\u009F]/g;
+var CONTROL3 = /\p{Cc}/gu;
 var OUTPUT2 = {
   type: "object",
   properties: {

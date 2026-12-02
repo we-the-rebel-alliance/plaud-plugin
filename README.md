@@ -154,16 +154,17 @@ npm run check
 ```
 
 `npm run check` runs the whole gate: typecheck, bundle and the committed-`dist/` freshness check, the unit, host and
-pack suites, `plugin-kit check` and `plugin-kit docs --check`. CI runs the same gate in the `check` job, builds this
-site with `mkdocs build --strict` in the `docs` job, and the required `ci` job fails unless both pass.
+pack suites, `plugin-kit check` and `plugin-kit docs --check`; `npm run lint` is the lint gate. CI calls the
+organisation's reusable plugin workflow, which runs the lint, the typecheck, the bundle freshness check, the unit suite,
+both `plugin-kit` checks, `mkdocs build --strict` and actionlint, and the required `ci` job fails unless it passes.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the manifest-first order for a new capability and the
 contract pin; [Testing](docs/development/testing.md) has the projects.
 
 ## Release
 
 A release is a tag, not an npm package: `chore(release): prepare vX.Y.Z` in one pull request, then the owner pushes the
-tag. The release workflow checks that the tag names the version, runs the gate, and creates the GitHub Release with the
-packed tarball, the conformance report and `SHA256SUMS`. A consumer pins
+tag. The release workflow checks that the tag is on `master` and names the version, and creates the GitHub Release with
+the packed tarball, the conformance report and `SHA256SUMS`. A consumer pins
 `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`. See [Release](docs/development/release.md).
 
 ## Licence
