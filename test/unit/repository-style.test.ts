@@ -210,8 +210,9 @@ describe("CI", () => {
     // The called deploy job carries the condition, so a manual run on another branch builds and stops.
     expect(pages?.uses).toBe(reusable("reusable-docs-publish.yml"))
     expect(pages?.with).toEqual({ runner: "boxd-public" })
-    expect(pages?.permissions?.["pages"]).toBe("write")
-    expect(pages?.permissions?.["id-token"]).toBe("write")
+    // A job-level `permissions` block zeroes every scope it does not name, and the called workflow checks the
+    // repository out, so `contents: read` is granted here or GitHub refuses the run.
+    expect(pages?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
   })
 })
 

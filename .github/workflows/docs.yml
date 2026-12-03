@@ -18,7 +18,11 @@ permissions:
 jobs:
   pages:
     name: pages
+    # A job-level `permissions` block sets every scope it does not name to `none`, and a called workflow can only narrow
+    # this token, never widen it. The reusable docs-publish also declares `contents: read` and checks the repository out
+    # in its build job, so `contents: read` is named here too: without it the run is refused at start-up.
     permissions:
+      contents: read
       pages: write
       id-token: write
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
