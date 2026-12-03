@@ -2,7 +2,7 @@ site_name: plaud-plugin
 site_description: "Plaud voice recordings: an events source, a recent-recordings snapshot and a local export through Plaud's MCP server"
 site_url: https://we-the-rebel-alliance.github.io/plaud-plugin/
 repo_url: https://github.com/we-the-rebel-alliance/plaud-plugin
-repo_name: we-the-rebel-alliance/plaud-plugin
+repo_name: plaud-plugin
 edit_uri: edit/master/docs/
 strict: true
 

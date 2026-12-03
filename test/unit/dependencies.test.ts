@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (path: string): unknown => JSON.parse(readFileSync(join(root, path), "utf8"))
 
 interface Lockfile {
-  readonly packages?: Record<string, { readonly version?: string }>
+  readonly packages?: Record<string, { readonly version?: string; readonly resolved?: string }>
 }
 
 interface Manifest {
@@ -54,5 +54,12 @@ describe("the lockfile", () => {
   test("holds cross-spawn at 7.1.2 with an override, because @opencode/util pins 7.0.6 exactly", () => {
     const manifest = read("package.json") as Manifest
     expect(manifest.overrides?.["cross-spawn"]).toBe("7.1.2")
+  })
+
+  test("resolves plugin-contract over HTTPS, so a runner needs no SSH key or insteadOf workaround", () => {
+    const lockfile = read("package-lock.json") as Lockfile
+    const contract = Object.entries(lockfile.packages ?? {}).filter(([path]) => path.endsWith("node_modules/@we-the-rebel-alliance/plugin-contract"))
+    expect(contract.length, "the lockfile resolves plugin-contract at all").toBe(1)
+    expect(contract[0]?.[1].resolved, "the lockfile resolves plugin-contract over SSH").toMatch(/^git\+https:\/\/github\.com\//)
   })
 })

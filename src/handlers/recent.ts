@@ -20,7 +20,7 @@ const PAGE_SIZE = 20
 /** The most list_files pages one read takes. */
 const MAX_PAGES = 50
 /** C0 and C1 control characters: JSON escapes each to six bytes, so a name holding many would blow `maxBytes`. */
-const CONTROL = /[\u0000-\u001F\u007F-\u009F]/g
+const CONTROL = /\p{Cc}/gu
 
 /** Recordings as the contract's `list` output: id and title. Not editable. A title that holds a secret is left out. */
 export interface RecordingsList {

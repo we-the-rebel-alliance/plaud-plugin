@@ -1,9 +1,9 @@
 # AGENTS.md: Plaud plugin (`plaud`)
 
 For agents working in this repository. Read it fully before changing anything. The plugin follows
-[the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md) and
-[the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md); where this file is
-silent, they decide.
+[the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md) and
+[the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md); where this
+file is silent, they decide.
 
 ## What this plugin is
 
@@ -29,6 +29,7 @@ events source through `events_list`, the `plaud.recent` list snapshot, and one l
 |---|---|
 | `npm ci --ignore-scripts` | installs the dev tooling; there are no runtime dependencies |
 | `npm run check` | typecheck, build, unit, host, pack, `plugin-kit check`, `plugin-kit docs --check` |
+| `npm run lint` | `biome check .`: the lint gate CI runs before the typecheck |
 | `npx plugin-kit check` | the conformance gate: T0, T1, docs, forbidden patterns, no bundled kit |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
 | `npm run fixtures` | rebuilds the synthetic two-account conformance fixture |

@@ -1,10 +1,11 @@
 # Testing
 
-The suite has three projects, and `npm run check` runs all of them in order with the rest of the gate.
+The suite has three projects. `npm test` runs all of them, and `npm run check` runs them with the rest of the gate.
 
 | Command | Project | What it proves |
 |---|---|---|
-| `npm test` | `unit` | the handlers, the provider mapping, the settings, the export matcher and the recorded fixture |
+| `npm test` | all three | every project below, in one run |
+| `npm run test:unit` | `unit` | the handlers, the provider mapping, the settings, the export matcher and the recorded fixture |
 | `npm run test:host` | `host` | the built plugin loads in the embedded OpenCode 2.4.1 host and behaves |
 | `npm run test:pack` | `pack` | the packed tarball installs alone and loads under stock OpenCode |
 

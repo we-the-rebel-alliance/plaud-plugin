@@ -1,9 +1,10 @@
 name: docs
 
-# The site is published to GitHub Pages on a push to master, after the `docs` job in ci.yml has built it strictly for
-# the pull request. The deploy job carries the condition itself, so a pull request or a manual run on another branch
-# builds and stops. Pages is on for this public repository (build type: workflow), and every job runs on the org's
-# public runner, as decision 0025 requires, with every action pinned by commit.
+# Builds the documentation site on every push to master and every manual run, and publishes it to GitHub Pages only
+# from a push to master, through the org's reusable docs-publish at the commit this repository reviewed. The called
+# deploy job carries the condition, so a pull request or a manual run on another branch builds and stops. Pages is on
+# for this public repository (build type: workflow), and the called workflow runs on the org's public runner,
+# `boxd-public` (decision 0025).
 
 on:
   push:
@@ -13,41 +14,17 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  build:
-    name: build
-    runs-on: boxd-public
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build the site strictly
-        run: |
-          python3 -m venv "$RUNNER_TEMP/mkdocs"
-          "$RUNNER_TEMP/mkdocs/bin/pip" install -r docs/requirements.txt
-          "$RUNNER_TEMP/mkdocs/bin/python" -m mkdocs build --strict
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site
-
-  deploy:
-    name: deploy
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: boxd-public
-    timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+  pages:
+    name: pages
+    # A job-level `permissions` block sets every scope it does not name to `none`, and a called workflow can only narrow
+    # this token, never widen it. The reusable docs-publish also declares `contents: read` and checks the repository out
+    # in its build job, so `contents: read` is named here too: without it the run is refused at start-up.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    with:
+      runner: boxd-public

@@ -52,7 +52,9 @@ async function collector(held: Held[], start: number) {
   const list = async (input: Record<string, unknown>): Promise<EventsListResult> => (await run(runtime, "events_list", { source: "recordings", ...input }, "work")) as EventsListResult
   return {
     list,
-    at: (time: number) => void (now = time),
+    at: (time: number) => {
+      now = time
+    },
     /** One read from `cursor`, every page of it, at `time`: the ids listed and each page's gap. */
     async read(cursor: string, time: number, limit = 100) {
       now = time
