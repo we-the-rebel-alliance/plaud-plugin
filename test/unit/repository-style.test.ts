@@ -174,14 +174,18 @@ describe("CI", () => {
     expect(workflow.concurrency?.["cancel-in-progress"]).toBe("${{ github.ref != 'refs/heads/master' }}")
   })
 
-  test("fits the reusable check: lint, the committed bundle and the tests it runs", () => {
+  test("fits the reusable check: lint, and one `npm test` that runs every project", () => {
     const pkg = JSON.parse(read("package.json")) as { readonly scripts?: Record<string, string>; readonly devDependencies?: Record<string, string> }
     expect(pkg.scripts?.lint).toBe("biome check .")
     expect(pkg.devDependencies?.["@biomejs/biome"]).toBe("2.6.9")
     expect(exists("biome.json")).toBe(true)
+    // The reusable `check` runs `npm test` once and nothing else for the tests, so `npm test` runs every project,
+    // including the host and pack suites, rather than the unit project alone.
+    expect(pkg.scripts?.test).toBe("vitest run")
+    const config = read("vitest.config.ts")
+    for (const project of ["unit", "host", "pack"]) expect(config, `vitest.config.ts declares ${project}`).toContain(`name: "${project}"`)
     expect(pkg.scripts?.typecheck).toBeDefined()
     expect(pkg.scripts?.bundle).toBeDefined()
-    expect(pkg.scripts?.test).toBeDefined()
   })
 
   test("makes the required ci check fail closed", () => {

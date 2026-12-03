@@ -9,9 +9,10 @@ GitHub-hosted runner, and every workflow and action is pinned by commit.
 on a pull request, on a push to `master` and in the merge queue, so every plugin repository runs one CI.
 
 The called workflow's jobs report their checks as `plugin / <job>`: `check` runs `npm run lint`, the typecheck, the
-committed-`dist/` freshness check, `npm test`, `plugin-kit check` and `plugin-kit docs --check`; `docs` runs
-`mkdocs build --strict` with the pinned requirements in `docs/requirements.txt`; `actionlint` lints the workflows with
-the organisation's runner labels; and `install` installs the pushed commit in OpenCode as a smoke test.
+committed-`dist/` freshness check, `npm test` (the unit, host and pack projects), `plugin-kit check` and
+`plugin-kit docs --check`; `docs` runs `mkdocs build --strict` with the pinned requirements in `docs/requirements.txt`;
+`actionlint` lints the workflows with the organisation's runner labels; and `install` installs the pushed commit in
+OpenCode as a smoke test.
 
 ## The required check
 
@@ -20,7 +21,7 @@ that one. So `ci.yml` keeps a top-level job named `ci`: it needs `plugin`, runs 
 cancelled (`if: always()`), and fails unless `plugin` succeeded, so a skipped job can never pass the required check.
 
 A person runs the same steps locally with `npm ci --ignore-scripts && npm run lint && npm run check`; `npm run check`
-also runs the host and pack suites, so the local gate is the stricter one. See [Testing](testing.md).
+runs the typecheck, the bundle, `npm test` and both `plugin-kit` checks. See [Testing](testing.md).
 
 ## The other workflows
 

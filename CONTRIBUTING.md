@@ -21,9 +21,7 @@ npm run check
 |---|---|
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is built from `src/index.ts` with esbuild, and `NOTICE` matches the third-party code it inlines; the result is committed |
-| `npm test` | the handlers, provider, settings, matcher and recorded fixture pass |
-| `npm run test:host` | the built plugin loads in the embedded OpenCode 2.4.1 host and behaves |
-| `npm run test:pack` | the packed tarball installs alone and loads |
+| `npm test` | the unit, host and pack projects: the handlers, provider, settings, matcher and recorded fixture; the built plugin in the embedded OpenCode 2.4.1 host; the packed tarball under stock OpenCode |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
 
