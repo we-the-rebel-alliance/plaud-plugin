@@ -94,7 +94,7 @@ describe("the README", () => {
   })
 
   test("installs a release, never a branch", () => {
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.2")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0")
     expect(readme).not.toContain("plaud-plugin#master")
   })
 })
@@ -136,13 +136,37 @@ describe("the docs site", () => {
     expect(requirements).not.toEqual([])
     expect(requirements.filter((line) => !line.includes("=="))).toEqual([])
   })
+
+  test("sets code in OpenMono and text in Inter, self-hosted, and asks no font host", () => {
+    // Decision 0040: every code surface reads OpenMono 1.001, normal text keeps Inter 4.1, both kept in the repository
+    // with their licences and SHA-256 pins. Material's own loader is off, or it would fetch Inter and JetBrains Mono.
+    const faces = ["OpenMono-Regular.woff2", "OpenMono-Italic.woff2", "OpenMono-SemiBold.woff2", "OpenMono-Bold.woff2"]
+    for (const face of faces) expect(exists(`docs/fonts/openmono/${face}`), `${face} exists`).toBe(true)
+    for (const asset of ["docs/fonts/openmono/OFL.txt", "docs/fonts/openmono/ATTRIBUTION.md", "docs/fonts/inter/InterVariable.woff2", "docs/fonts/inter/InterVariable-Italic.woff2", "docs/fonts/inter/OFL.txt", "docs/fonts/inter/ATTRIBUTION.md"]) {
+      expect(exists(asset), `${asset} exists`).toBe(true)
+    }
+    const config = read("mkdocs.yml")
+    expect(config).toMatch(/^ {2}font: false$/m)
+    const css = read("docs/stylesheets/extra.css")
+    for (const face of faces) expect(css).toContain(`url("../fonts/openmono/${face}")`)
+    for (const face of ["InterVariable.woff2", "InterVariable-Italic.woff2"]) expect(css).toContain(`url("../fonts/inter/${face}")`)
+    expect(css).toContain('--md-code-font: "OpenMono"')
+    expect(css).toContain('--md-text-font: "Inter"')
+    const attribution = read("docs/fonts/openmono/ATTRIBUTION.md")
+    expect(attribution).toContain("anomalyco/openmono")
+    for (const face of faces) expect(attribution).toContain(face)
+    for (const path of [...markdownFiles("docs"), "README.md", "docs/stylesheets/extra.css", "mkdocs.yml"]) {
+      expect(read(path), `${path} asks no font host`).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net|fontsource/)
+    }
+  })
 })
 
 interface Job {
   readonly needs?: string | readonly string[]
   readonly "runs-on"?: string
   readonly if?: string
-  readonly steps?: readonly { readonly run?: string }[]
+  readonly permissions?: Record<string, string>
+  readonly steps?: readonly { readonly run?: string; readonly uses?: string }[]
 }
 
 /** A job that calls a reusable workflow: no steps of its own, and the inputs under `with`. */
@@ -188,16 +212,31 @@ describe("CI", () => {
     expect(pkg.scripts?.bundle).toBeDefined()
   })
 
+  test("builds the site and runs the brand guard as jobs the required ci check needs", () => {
+    const docs = jobs["docs"]
+    expect(docs?.["runs-on"]).toBe("boxd-public")
+    const docsSteps = (docs?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(docsSteps).toContain("mkdocs build --strict")
+    expect(docsSteps).toContain('--md-code-font: "OpenMono"')
+    const brand = jobs["brand"]
+    expect(brand?.["runs-on"]).toBe("boxd-public")
+    const brandSteps = (brand?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(brandSteps).toContain("node scripts/brand-guard.mjs --self-test")
+    expect(brandSteps).toContain("node scripts/brand-guard.mjs")
+    expect(exists("scripts/brand-allowlist.json")).toBe(true)
+  })
+
   test("makes the required ci check fail closed", () => {
     const ci = jobs["ci"]
     const needs = typeof ci?.needs === "string" ? [ci.needs] : (ci?.needs ?? [])
     const gate = (ci?.steps ?? []).map((step) => step.run ?? "").join("\n")
     // A called workflow reports its checks as `<caller> / <callee>`, so the required check named exactly `ci` is this
-    // job. A skipped required check reports a pass, so it runs whatever happened and tests the result itself.
+    // job. A skipped required check reports a pass, so it runs whatever happened and tests every result itself.
     expect(ci?.if).toBe("always()")
-    expect([...needs]).toEqual(["plugin"])
+    expect([...needs].sort()).toEqual(["brand", "docs", "plugin"])
     expect(ci?.["runs-on"]).toBe("boxd-public")
-    expect(gate).toContain('test "${{ needs.plugin.result }}" = "success"')
+    expect(gate).toContain("for result in $RESULTS")
+    expect(gate).toContain('if [ "$result" != "success" ]')
   })
 
   test("publishes the site from a push to master, and only then", () => {
@@ -206,13 +245,18 @@ describe("CI", () => {
       readonly jobs?: Record<string, CallerJob>
     }
     expect(workflow.on?.push?.branches).toContain("master")
-    const pages = workflow.jobs?.["pages"]
-    // The called deploy job carries the condition, so a manual run on another branch builds and stops.
-    expect(pages?.uses).toBe(reusable("reusable-docs-publish.yml"))
-    expect(pages?.with).toEqual({ runner: "boxd-public" })
-    // A job-level `permissions` block zeroes every scope it does not name, and the called workflow checks the
-    // repository out, so `contents: read` is granted here or GitHub refuses the run.
-    expect(pages?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
+    const build = workflow.jobs?.["build"]
+    expect(build?.["runs-on"]).toBe("boxd-public")
+    const buildSteps = build?.steps ?? []
+    expect(buildSteps.map((step) => step.run ?? "").join("\n")).toContain("mkdocs build --strict")
+    expect(buildSteps.map((step) => step.uses ?? "")).toContain("actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d")
+    expect(buildSteps.map((step) => step.uses ?? "")).toContain("actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9")
+    const deploy = workflow.jobs?.["deploy"]
+    // The deploy job carries the condition, so a manual run on another branch builds and stops.
+    expect(deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    expect(deploy?.["runs-on"]).toBe("boxd-public")
+    expect(deploy?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    expect((deploy?.steps ?? []).map((step) => step.uses ?? "")).toContain("actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346")
   })
 })
 

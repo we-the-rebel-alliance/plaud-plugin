@@ -1,29 +1,19 @@
 # Changelog
 
-## 0.0.2 (2026-12-01)
+## 0.0.0 (2026-12-06)
+
+The first release on the plugins' `v0.0.0` wave, on plugin-contract v0.1.1.
 
 - The plugin runs on plugin-contract v0.1.1, and `status` writes the contract's account events: `account.signed_in.v1`
   when an account becomes ready, `account.signed_out.v1` when a ready account needs a new sign-in, and
   `account.needs_sign_in.v1` for one that has never signed in.
-- The `cross-spawn` command-injection advisory, GHSA-ghv9-86vm-4v8m, is resolved: the lockfile holds 7.1.2 instead of
-  7.0.6.
-- The release's `SHA256SUMS` names each file by its bare name, so `sha256sum -c SHA256SUMS` passes in the folder a person
-  downloads.
-
-## 0.0.1 (2026-11-30)
-
-- `status` names each signed-in account by its email, or its name when Plaud gives no email, without a `probe` first.
-
-## 0.0.0 (2026-11-25)
-
-The release, on plugin-contract v0.
-
-- One `register` call wires every door; handlers live in `src/handlers/` and Plaud's endpoint and tool names in
-  `src/provider/`.
 - The `capabilities` manifest: `status`, `probe`, `events_list`, `recent`, `plan_export` and `export`, Plaud's five MCP
   tools as pass-through reads (`mcp:<tool>`), the `plaud.recordings` events source, the `plaud.recent` list snapshot and
   the `plaud.export` local action. No bus events are declared: Plaud has no write tool, and the only write is the local
   export, which changes no source.
+- The `plaud.export` action declares an input JSON Schema whose every property has a title and a description, so a host
+  can preview and commit it under a host-signed grant. It is the only write-capable method; every read is a source or a
+  read method.
 - Accounts through the contract's `accounts` module: one Plaud MCP server per alias, `plaud` and `plaud-<alias>`, each
   with its own sign-in; `account` on every method that takes one, `ACCOUNT_REQUIRED` and `ACCOUNT_UNKNOWN` included.
 - Access through the contract's `access` module: every read runs at every level, the export asks at `ask-changes` and is
@@ -33,6 +23,9 @@ The release, on plugin-contract v0.
   own matcher (macOS case-folding and Windows backslash normalisation included).
 - The events cursor is a total order `(timestamp, external_id)`, so two recordings that share a start are each listed
   once across a page boundary; the lookback for recordings that reach Plaud late and the cursor's size bound are kept.
-- Docs, skills and `AGENTS.md` for this plugin; generated sections from the manifest, and `plugin-kit check` and
-  `plugin-kit docs --check` in `npm run check`.
+- The release workflow calls the organisation's reusable plugin release, which publishes the packed package, the
+  conformance report and bare-filename `SHA256SUMS` from the committed `dist/`. The package is private and nothing is
+  published to npm.
+- The documentation site sets code in OpenMono 1.001 and text in Inter 4.1, both self-hosted in `docs/fonts/` with their
+  licences and SHA-256 pins, so no page asks a font host.
 - Tests: unit, the synthetic two-account conformance fixture, the real OpenCode 2.4.1 host and the packed tarball.

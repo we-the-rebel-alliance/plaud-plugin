@@ -12,7 +12,7 @@
 | Provider | `src/provider/` | Plaud's MCP tool names and endpoint, the host executor reads, and Plaud's payload shapes |
 | Export | `src/export/` | file naming and Markdown, the atomic write, the download, and the `external_directory` gate |
 
-The entry is deliberately thin. `register` from the contract wires doors 1–3: one agent tool per method in the `plaud`
+The entry is deliberately thin. `register` from the contract wires doors 1 to 3: one agent tool per method in the `plaud`
 namespace, the same tools in Code Mode, one RPC registration under `plaud`, the permission assertions on
 `<alias>:<operation>`, the access rules inserted into every agent, and the bus writer. This repository never calls
 `ctx.tool`, `ctx.rpc` or `ctx.permission` itself.

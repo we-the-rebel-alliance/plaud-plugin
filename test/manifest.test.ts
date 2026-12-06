@@ -10,9 +10,9 @@ import { runtimeFor } from "./support/handlers.js"
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as Record<string, unknown> & { capabilities: unknown; devDependencies: Record<string, string> }
 
 describe("the package", () => {
-  it("is the org's plugin package at 0.0.2, with no runtime or peer dependency", () => {
+  it("is the org's plugin package at 0.0.0, with no runtime or peer dependency", () => {
     expect(packageName).toBe("@we-the-rebel-alliance/plaud-plugin")
-    expect(version).toBe("0.0.2")
+    expect(version).toBe("0.0.0")
     expect(pkg).not.toHaveProperty("dependencies")
     expect(pkg).not.toHaveProperty("peerDependencies")
     // The org publishes no package to npm (decision 0034): the Release is the publication.
@@ -73,6 +73,22 @@ describe("the methods table", () => {
     expect(manifest.methods["export"]).toMatchObject({ class: "export", commits: "plan_export" })
     expect(manifest.actions).toHaveLength(1)
     expect(manifest.actions[0]).toMatchObject({ id: "plaud.export", effect: "local", preview: "plan_export", commit: "export" })
+  })
+
+  it("declares an action for every write-capable method, and titles every input property", () => {
+    const writes = Object.entries(manifest.methods)
+      .filter(([, method]) => method.class !== "read")
+      .map(([method]) => method)
+      .sort()
+    expect(manifest.actions.map((action) => action.commit).sort()).toEqual(writes)
+    for (const action of manifest.actions) {
+      const properties = (action.input as { readonly properties?: Record<string, Record<string, unknown>> }).properties ?? {}
+      expect(Object.keys(properties), `${action.id} declares its input`).not.toEqual([])
+      for (const [name, property] of Object.entries(properties)) {
+        expect(property["title"], `${action.id}.${name} has a title`).toBeTypeOf("string")
+        expect(String(property["title"]).trim(), `${action.id}.${name} names its title`).not.toBe("")
+      }
+    }
   })
 
   it("declares no bus event, because Plaud has no write and the export is local", () => {

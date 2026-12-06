@@ -55,7 +55,7 @@ one per alias.
 
 ```sh
 # Install the plugin at the release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.2
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."
@@ -156,8 +156,8 @@ npm run check
 `npm run check` runs the whole gate: typecheck, bundle and the committed-`dist/` freshness check, the unit, host and
 pack suites, `plugin-kit check` and `plugin-kit docs --check`; `npm run lint` is the lint gate. CI calls the
 organisation's reusable plugin workflow, which runs the lint, the typecheck, the bundle freshness check, `npm test` (the
-unit, host and pack suites), both `plugin-kit` checks, `mkdocs build --strict` and actionlint, and the required `ci` job
-fails unless it passes.
+unit, host and pack suites), both `plugin-kit` checks and actionlint. Two local jobs build the site strictly with its
+self-hosted faces, and run the brand guard and its self-test. The required `ci` job fails unless every one passes.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the manifest-first order for a new capability and the
 contract pin; [Testing](docs/development/testing.md) has the projects.
 

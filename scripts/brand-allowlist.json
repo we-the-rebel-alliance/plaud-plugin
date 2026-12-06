@@ -1,0 +1,5 @@
+{
+  "note": "Every product name the runtime still writes, under the release that removes it. The tree writes none, so the list is empty; the guard fails on a name this file does not hold and on an entry the tree no longer writes.",
+  "removeIn": {},
+  "allowed": {}
+}
