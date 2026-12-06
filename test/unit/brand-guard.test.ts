@@ -14,8 +14,8 @@ function guard(...args: string[]): string {
 }
 
 describe("the brand guard", () => {
-  test("catches a planted name and a stale allowlist entry, and passes a clean file", () => {
-    expect(guard("--self-test")).toContain("self-test ok")
+  test("catches a planted name, its compounds and a named path, and a stale allowlist entry, and passes a clean file", () => {
+    expect(guard("--self-test")).toContain("compounds and a path caught")
   })
 
   test("passes on the tree", () => {

@@ -247,6 +247,9 @@ describe("CI", () => {
     expect(workflow.on?.push?.branches).toContain("master")
     const build = workflow.jobs?.["build"]
     expect(build?.["runs-on"]).toBe("boxd-public")
+    // `actions/configure-pages` reads the repository's Pages settings, so the job needs `pages` beyond the workflow's
+    // `contents: read`; a job-level block sets every scope it does not name to none.
+    expect(build?.permissions).toEqual({ contents: "read", pages: "write" })
     const buildSteps = build?.steps ?? []
     expect(buildSteps.map((step) => step.run ?? "").join("\n")).toContain("mkdocs build --strict")
     expect(buildSteps.map((step) => step.uses ?? "")).toContain("actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d")

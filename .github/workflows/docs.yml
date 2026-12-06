@@ -24,6 +24,11 @@ jobs:
     name: build
     runs-on: boxd-public
     timeout-minutes: 15
+    # `actions/configure-pages` reads `/repos/{owner}/{repo}/pages`, so the job needs `pages: write` (or `pages: read`).
+    # A job without its own block inherits the workflow's `contents: read` and gets `pages: none`.
+    permissions:
+      contents: read
+      pages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
