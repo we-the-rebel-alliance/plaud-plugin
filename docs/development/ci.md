@@ -14,19 +14,32 @@ committed-`dist/` freshness check, `npm test` (the unit, host and pack projects)
 `actionlint` lints the workflows with the organisation's runner labels; and `install` installs the pushed commit in
 OpenCode as a smoke test.
 
+## The repository's own jobs
+
+Two jobs in `ci.yml` prove what the reusable workflow does not reach:
+
+- `docs` builds the site strictly with the pinned requirements, then proves the built site carries its self-hosted
+  OpenMono and Inter faces and asks no font host ([decision 0040](https://github.com/we-the-rebel-alliance/principles/blob/master/decisions/0040-every-repository-sets-code-in-openmono.md)).
+- `brand` runs `node scripts/brand-guard.mjs --self-test`, which plants a product name and a stale allowlist entry and
+  fails unless both are caught, then `node scripts/brand-guard.mjs`, which reads every runtime file and fails on a name
+  that `scripts/brand-allowlist.json` does not hold for it.
+
 ## The required check
 
 The organisation's ruleset requires a check named exactly `ci`, and a called workflow reports its own jobs' names, never
-that one. So `ci.yml` keeps a top-level job named `ci`: it needs `plugin`, runs even when `plugin` failed or was
-cancelled (`if: always()`), and fails unless `plugin` succeeded, so a skipped job can never pass the required check.
+that one. So `ci.yml` keeps a top-level job named `ci`: it needs `plugin`, `docs` and `brand`, runs even when one failed
+or was cancelled (`if: always()`), and fails unless every result succeeded, so a skipped job can never pass the required
+check.
 
 A person runs the same steps locally with `npm ci --ignore-scripts && npm run lint && npm run check`; `npm run check`
-runs the typecheck, the bundle, `npm test` and both `plugin-kit` checks. See [Testing](testing.md).
+runs the typecheck, the bundle, `npm test` and both `plugin-kit` checks, and `npm test` includes the brand guard's
+self-test and its scan of the tree. See [Testing](testing.md).
 
 ## The other workflows
 
-- `.github/workflows/docs.yml` calls `reusable-docs-publish.yml`. It builds the site strictly and publishes it to GitHub
-  Pages on a push to `master`. The called deploy job runs only then, so a pull request or a manual run builds and stops.
+- `.github/workflows/docs.yml` builds the site strictly, proves its faces and asks no font host, then publishes it to
+  GitHub Pages. The deploy job carries the push-to-master condition, so a pull request or a manual run on another branch
+  builds and stops.
 - `.github/workflows/release.yml` calls `reusable-plugin-release.yml` on a tag `v*`. The called workflow checks that the
   tag is on `master` and names `package.json`'s version, packs the tarball with the conformance report and
   bare-filename `SHA256SUMS`, and creates the GitHub Release. See [Release](release.md).

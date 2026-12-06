@@ -31,7 +31,7 @@ titles, start times and lengths only; a recording's content stays in the export.
 
 ## Errors
 
-- `ACCOUNT_REQUIRED` — ask which alias, then pass `account`.
-- `NEEDS_SIGN_IN` — sign in to that alias's server in OpenCode.
+- `ACCOUNT_REQUIRED`: ask which alias, then pass `account`.
+- `NEEDS_SIGN_IN`: sign in to that alias's server in OpenCode.
 - `UNAVAILABLE`: no probe or status has named the account yet (call `tools.plaud.probe`), or Plaud could not be read;
   read `tools.plaud.status` for the next step.

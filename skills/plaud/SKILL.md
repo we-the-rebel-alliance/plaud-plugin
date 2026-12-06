@@ -41,9 +41,9 @@ skill). Nothing in this plugin reads a transcript or note into the conversation.
 
 ## Errors
 
-- `ACCOUNT_REQUIRED` — pass `account` with one of the aliases.
-- `ACCOUNT_UNKNOWN` — use an alias the plugin serves.
-- `NEEDS_SIGN_IN` — sign in to the server `plaud` or `plaud-<alias>` through OpenCode's MCP sign-in.
-- `CURSOR_INVALID` — read again without the cursor; never reuse another account's cursor.
-- `UNAVAILABLE` — Plaud or its storage could not be read; read `status` and follow its next step.
-- `SOURCE_UNKNOWN` — this plugin has one events source, `recordings`; omit `source`.
+- `ACCOUNT_REQUIRED`: pass `account` with one of the aliases.
+- `ACCOUNT_UNKNOWN`: use an alias the plugin serves.
+- `NEEDS_SIGN_IN`: sign in to the server `plaud` or `plaud-<alias>` through OpenCode's MCP sign-in.
+- `CURSOR_INVALID`: read again without the cursor; never reuse another account's cursor.
+- `UNAVAILABLE`: Plaud or its storage could not be read; read `status` and follow its next step.
+- `SOURCE_UNKNOWN`: this plugin has one events source, `recordings`; omit `source`.

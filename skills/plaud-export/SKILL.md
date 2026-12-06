@@ -47,8 +47,8 @@ permissions, or keep the export inside the project, rather than retrying.
 `all` runs the export without asking, `ask-changes` asks before each one, `read-only` refuses it. A declined ask is
 final.
 
-- `PERMISSION_DENIED` — the path is outside the export roots or not allowed by `external_directory`; follow the next
+- `PERMISSION_DENIED`: the path is outside the export roots or not allowed by `external_directory`; follow the next
   step instead of retrying.
-- `TOO_LARGE` — the audio is over `maxAudioBytes` or the text over 25 MiB; suggest the note or the outline block.
-- `INPUT_INVALID` — the destination is relative, is an export root, or already exists without `overwrite`.
-- `UNAVAILABLE` — Plaud did not answer, the audio link failed, or the disk write failed; read `status` first.
+- `TOO_LARGE`: the audio is over `maxAudioBytes` or the text over 25 MiB; suggest the note or the outline block.
+- `INPUT_INVALID`: the destination is relative, is an export root, or already exists without `overwrite`.
+- `UNAVAILABLE`: Plaud did not answer, the audio link failed, or the disk write failed; read `status` first.
