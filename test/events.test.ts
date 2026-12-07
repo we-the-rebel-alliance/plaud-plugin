@@ -31,7 +31,7 @@ describe("events_list", () => {
     ])
     expect(page.refused).toEqual([{ external_id: "w-5", reason: "secret", detail: "holds a secret (api key)" }])
     expect(page.account).toBe("work")
-    expect(page.owner).toEqual({ id: "plaud:user-work", label: "ana@example.test" })
+    expect(page.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
     expect(page.trust).toBe("untrusted")
     expect(page.more).toBe(false)
     const accepted = acceptAnswer(source, "work", page)
@@ -106,8 +106,8 @@ describe("probe", () => {
   it("answers the account's owner, reads only get_current_user, and keeps it for the pages", async () => {
     const runtime = runtimeFor()
     const answer = await run(runtime, "probe", { source: "recordings" }, "work")
-    expect(answer).toEqual({ source: "recordings", account: "work", owner: { id: "plaud:user-work", label: "ana@example.test" }, trust: "untrusted" })
-    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "ana@example.test" })
+    expect(answer).toEqual({ source: "recordings", account: "work", owner: { id: "plaud:user-work", label: "Ana" }, trust: "untrusted" })
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
     expect((runtime.provider as unknown as { calls: { tool: string }[] }).calls.map((call) => call.tool)).toEqual(["get_current_user"])
   })
 

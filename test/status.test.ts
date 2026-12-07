@@ -31,7 +31,7 @@ describe("status", () => {
       host: { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
       state: "ready",
       accounts: [
-        { alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "ana@example.test" } },
+        { alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "Ana" } },
         { alias: "personal", state: "ready", owner: { id: "plaud:user-personal", label: "Sam" } },
       ],
       unguardedAgents: [],
@@ -49,7 +49,7 @@ describe("status", () => {
       { account: "work", tool: "get_current_user", args: {} },
       { account: "personal", tool: "get_current_user", args: {} },
     ])
-    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "ana@example.test" })
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
     expect(runtime.owners.get("personal")).toEqual({ id: "plaud:user-personal", label: "Sam" })
   })
 
@@ -63,7 +63,7 @@ describe("status", () => {
       return read(account, tool, args, call)
     }
     const status = (await run(runtime, "status", {})) as Status
-    expect(status.accounts[0]).toEqual({ alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "ana@example.test" } })
+    expect(status.accounts[0]).toEqual({ alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "Ana" } })
     expect(status.accounts[1]).toEqual({ alias: "personal", state: "ready", owner: { id: "plaud:user-personal", label: "Sam" } })
   })
 

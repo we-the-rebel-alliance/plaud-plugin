@@ -17,7 +17,7 @@ interface Draft {
 }
 
 const OWNERS: Readonly<Record<string, { id: string; nickname: string; email?: string }>> = {
-  work: { id: "user-work", nickname: "Ana", email: "ana@example.test" },
+  work: { id: "user-work", nickname: "Ana" },
   personal: { id: "user-personal", nickname: "Sam" },
 }
 
