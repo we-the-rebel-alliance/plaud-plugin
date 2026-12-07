@@ -2,11 +2,13 @@
 
 ## 0.0.0 (2026-12-06)
 
-The first release on the plugins' `v0.0.0` wave, on plugin-contract v0.1.1.
+The first release on the plugins' `v0.0.0` wave, on plugin-contract v0.4.0.
 
-- The plugin runs on plugin-contract v0.1.1, and `status` writes the contract's account events: `account.signed_in.v1`
-  when an account becomes ready, `account.signed_out.v1` when a ready account needs a new sign-in, and
-  `account.needs_sign_in.v1` for one that has never signed in.
+- The plugin runs on plugin-contract v0.4.0, commit `842ab9885458dc39c6264066802e19542062bbd2`, pinned in
+  `package.json` by tag and in `package-lock.json` by commit. That release carries the action metadata, the published
+  event and page schemas and the package and `SHA256SUMS` checks. `status` writes the contract's account events:
+  `account.signed_in.v1` when an account becomes ready, `account.signed_out.v1` when a ready account needs a new
+  sign-in, and `account.needs_sign_in.v1` for one that has never signed in.
 - The `capabilities` manifest: `status`, `probe`, `events_list`, `recent`, `plan_export` and `export`, Plaud's five MCP
   tools as pass-through reads (`mcp:<tool>`), the `plaud.recordings` events source, the `plaud.recent` list snapshot and
   the `plaud.export` local action. No bus events are declared: Plaud has no write tool, and the only write is the local
