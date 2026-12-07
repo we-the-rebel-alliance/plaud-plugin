@@ -7,7 +7,7 @@ the automation's state.
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
 |---|---|---|---|---|
-| `plaud.recordings` | `tools.plaud.events_list` | — | 15 min | — |
+| `plaud.recordings` | `tools.plaud.events_list` | none | 15 min | none |
 <!-- /generated:automations -->
 
 ## The recipe

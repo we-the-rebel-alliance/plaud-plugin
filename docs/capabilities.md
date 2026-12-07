@@ -7,17 +7,17 @@ Every method, source, action and bus event the manifest declares.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
+| `status` | read | none | none |
 | `probe` | read | optional | `get_current_user` |
 | `events_list` | read | optional | `list_files` |
 | `recent` | read | optional | `list_files` |
-| `plan_export` | read | optional | — |
+| `plan_export` | read | optional | none |
 | `export` | export | optional | `get_file`, `get_note`, `get_transcript` |
-| `mcp:get_current_user` | read | none | — |
-| `mcp:get_file` | read | none | — |
-| `mcp:get_note` | read | none | — |
-| `mcp:get_transcript` | read | none | — |
-| `mcp:list_files` | read | none | — |
+| `mcp:get_current_user` | read | none | none |
+| `mcp:get_file` | read | none | none |
+| `mcp:get_note` | read | none | none |
+| `mcp:get_transcript` | read | none | none |
+| `mcp:list_files` | read | none | none |
 
 ### Sources
 
