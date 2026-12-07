@@ -181,6 +181,36 @@ function reusable(name: string): string {
   return `we-the-rebel-alliance/.github/.github/workflows/${name}@494b0603415be54b4028b4c33e4f64b1a3d98266`
 }
 
+describe("the contract pin", () => {
+  const NAME = "@we-the-rebel-alliance/plugin-contract"
+  const pkg = JSON.parse(read("package.json")) as { readonly devDependencies?: Record<string, string> }
+  const lock = JSON.parse(read("package-lock.json")) as {
+    readonly packages?: Record<string, { readonly version?: string; readonly resolved?: string; readonly devDependencies?: Record<string, string> }>
+  }
+  const pin = pkg.devDependencies?.[NAME] ?? ""
+  const tag = pin.slice(pin.indexOf("#") + 1)
+  const entry = lock.packages?.[`node_modules/${NAME}`]
+  const commit = (entry?.resolved ?? "").split("#")[1] ?? ""
+
+  test("pins a released tag over git+https, and the lockfile resolves its commit", () => {
+    expect(pin).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+$/)
+    expect(lock.packages?.[""]?.devDependencies?.[NAME]).toBe(pin)
+    expect(entry?.version).toBe(tag.slice(1))
+    expect(commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(entry?.resolved).toMatch(new RegExp(`^git\\+https://github\\.com/we-the-rebel-alliance/plugin-contract\\.git#${commit}$`))
+  })
+
+  test("names the same tag and commit in every page that repeats it", () => {
+    for (const path of ["README.md", "docs/reference/contract.md"]) {
+      const text = read(path)
+      expect(text, path).toContain(tag)
+      expect(text, path).toContain(commit)
+    }
+    expect(read("CONTRIBUTING.md")).toContain(pin)
+    expect(read("NOTICE")).toContain(`## ${NAME} ${tag.slice(1)} (MIT)`)
+  })
+})
+
 describe("CI", () => {
   const workflow = parseYaml(read(".github/workflows/ci.yml")) as {
     readonly on?: Record<string, unknown>

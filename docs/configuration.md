@@ -6,7 +6,7 @@ The options and their defaults, generated from `capabilities.options`.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. Reads run at every level; the export runs at all, asks at ask-changes and is refused at read-only. |
-| `accounts` | object | — | One profile per account alias. Each alias signs in to its own Plaud MCP server, named plaud for default and plaud-<alias> otherwise. |
+| `accounts` | object | none | One profile per account alias. Each alias signs in to its own Plaud MCP server, named plaud for default and plaud-<alias> otherwise. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range instead of refusing with HOST_UNTESTED. |
 | `url` | string | `"https://mcp.plaud.ai/mcp"` | The Plaud MCP endpoint every account's server uses. Change it only to reach Plaud through a proxy you run; plain http is accepted only on localhost. |
 | `exportRoots` | array | `["~/Plaud"]` | The folders an export may write in, absolute or starting with ~/. The first holds the default destination. A destination outside every root is refused. |
