@@ -20,12 +20,12 @@ import type { AddressInfo } from "node:net"
  * shapes the live server returns (`get_current_user` answers without the envelope, as it does live).
  */
 
-export const SIGNATURE = "X-Amz-Signature=fixture-secret"
+const SIGNATURE = "X-Amz-Signature=fixture-secret"
 /** The tool error for `get_file` on the file id `fail`. */
-export const UPSTREAM_FAILURE = `File not found: see https://files.example.invalid/rec-fail.mp3?${SIGNATURE}\nsecond line with more detail`
+const UPSTREAM_FAILURE = `File not found: see https://files.example.invalid/rec-fail.mp3?${SIGNATURE}\nsecond line with more detail`
 /** The tool error for `list_files` with a `page_size` below Plaud's minimum, 10. */
 const PAGE_SIZE_REFUSED = "page_size must be at least 10"
-export const AUDIO_BYTES = 200_000
+const AUDIO_BYTES = 200_000
 
 interface FakeCall {
   readonly tool: string

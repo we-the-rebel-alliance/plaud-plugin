@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+Polish on OpenCode 2.4.5 and plugin-contract v0.4.3: the docs say 2.4.5 wherever they said 2.4.1, and the greenfield
+sweep leaves no dead export.
+
+- **Docs and prose:** the host is 2.4.5 everywhere the docs and comments describe it, `AGENTS.md` and the docs layout
+  name `test/unit/` and the brand guard, and the gate descriptions in `README.md`, `CONTRIBUTING.md` and the testing and
+  architecture pages say what `npm run check` proves and what the reusable CI adds.
+- **Dead-code sweep:** every symbol `src/`, `test/` and `scripts/` exports is imported by name from the file that
+  declares it; a helper only one file uses is private to it. The dead `DATA_LINK_FIELD` constant, the re-exported
+  `ExportLocation` type and the unused `Rule` interface in the host harness are gone, and the doc claim that all of
+  `@opencode/*` stays external now names `@opencode/plugin` alone.
+- **No 2.4.1 compatibility shim:** the host harness calls `createWithHost`, the 2.4.5 entry, instead of probing for both
+  shapes, and `@opencode/schema` leaves the build's external list, which only `@opencode/plugin` still needs.
+- **A guard:** `test/unit/dead-code.test.ts` resolves every module specifier to the file it names, so a symbol counts as
+  used only when the importing file points at the file that exports it. It checks export declarations, `export { ... }`
+  lists and re-exports, credits an aliased import by its source name, and reads untracked files too. Cases in the test
+  prove it fails a dead export whose name another file imports from a different module, and passes a re-export a third
+  file imports through the module that forwards it.
+- **Doc fixes:** `CONTRIBUTING.md` links the contract and the plugin standard at `docs/reference/`, where they live, and
+  the build comment names `@opencode/plugin` as the one external module. The fixture recorder no longer names a probe
+  result it never reads.
+
 ## [0.0.4] - 2026-12-08
 
 Runs on OpenCode 2.4.5 and plugin-contract v0.4.3, on the reviewed organisation workflows.

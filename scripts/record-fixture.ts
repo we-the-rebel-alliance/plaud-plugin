@@ -21,7 +21,7 @@ const events = (input: Record<string, unknown>, account: string) => run(runtime,
 
 // A page names the owner its account's last probe read, so both aliases are probed before any page.
 const probeWork = await run(runtime, "probe", { source: "recordings" }, "work")
-const probePersonal = await run(runtime, "probe", { source: "recordings" }, "personal")
+await run(runtime, "probe", { source: "recordings" }, "personal")
 
 const workPage = (await events({ source: "recordings", since }, "work")) as { cursor: string }
 const personalPage = await events({ source: "recordings", since }, "personal")

@@ -12,7 +12,7 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 export const MCP_URL = "https://mcp.plaud.ai/mcp"
 
 /** The plugin's name, which derives every account's server name. */
-export const PLUGIN = "plaud"
+const PLUGIN = "plaud"
 
 /** Plaud's tool names, as its server lists them. */
 export const TOOLS = {

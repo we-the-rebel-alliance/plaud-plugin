@@ -2,8 +2,8 @@
 /**
  * Build the server entry OpenCode loads: one self-contained `dist/index.js`.
  *
- * Every first-party module and the contract's runtime modules are inlined; `@opencode/*` stays external, because the
- * host provides it. There is no runtime dependency and no chunk. OpenCode reloads a plugin in place and keeps the
+ * Every first-party module and the contract's runtime modules are inlined; `@opencode/plugin` stays external, because
+ * the host provides it. There is no runtime dependency and no chunk. OpenCode reloads a plugin in place and keeps the
  * modules it already loaded for unchanged paths, so a sibling module could be stale.
  *
  * NOTICE carries the licence of every inlined package, read from each output's own inputs. The build fails when NOTICE
@@ -16,7 +16,7 @@ import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
-const HOST = ["@opencode/plugin", "@opencode/plugin/*", "@opencode/schema", "@opencode/schema/*"]
+const HOST = ["@opencode/plugin", "@opencode/plugin/*"]
 const allowed = (path) => path.startsWith("node:") || builtinModules.includes(path) || HOST.some((name) => (name.endsWith("/*") ? path.startsWith(name.slice(0, -1)) : path === name))
 
 const result = await build({

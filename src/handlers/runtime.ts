@@ -26,14 +26,11 @@ export function owners(): Owners {
 }
 
 /** The export settings an export runs under. */
-export interface ExportSettings {
+interface ExportSettings {
   readonly exportRoots: readonly string[]
   readonly maxAudioBytes: number
   readonly exportTimeoutMs: number
 }
-
-/** Where the plugin runs, as `ctx.location` gave it at setup. */
-export type { ExportLocation }
 
 /** The plugin state the handlers may read, built once in `setup`. */
 export interface HandlerRuntime {

@@ -1,5 +1,5 @@
 /**
- * The real OpenCode 2.4.1 host registers every `skills/<name>/SKILL.md` after load, with the description a YAML parser
+ * The real OpenCode 2.4.5 host registers every `skills/<name>/SKILL.md` after load, with the description a YAML parser
  * reads from the file — not the block marker `>`, `|` or an empty string.
  *
  * The host runs on an empty temp project: OpenCode discovers `<project>/skills/` itself, so a repository-root project
@@ -54,7 +54,7 @@ describe("skills on the real host", () => {
       const host = (await OpenCode.create({
         plugins: [definition!],
         config: { directory: project },
-        app: { name: "opencode", version: "2.4.1" },
+        app: { name: "opencode", version: "2.4.5" },
         log: { level: "error", emit: () => undefined },
       })) as unknown as Host
       try {

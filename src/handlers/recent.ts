@@ -23,7 +23,7 @@ const MAX_PAGES = 50
 const CONTROL = /\p{Cc}/gu
 
 /** Recordings as the contract's `list` output: id and title. Not editable. A title that holds a secret is left out. */
-export interface RecordingsList {
+interface RecordingsList {
   readonly source: string
   readonly account: string
   readonly data: { readonly items: readonly { readonly id: string; readonly text: string }[]; readonly editable: false }

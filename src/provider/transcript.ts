@@ -5,7 +5,7 @@ export const TRANSCRIPT_BLOCKS = ["transaction", "transaction_polish", "outline"
 export type TranscriptBlock = (typeof TRANSCRIPT_BLOCKS)[number]
 
 /** Plaud's largest `get_transcript` page, in segments; its default is 50. */
-export const TRANSCRIPT_PAGE = 500
+const TRANSCRIPT_PAGE = 500
 
 export interface Utterance {
   speaker?: string
@@ -20,7 +20,7 @@ export interface Entry {
   text: string
 }
 
-export type TranscriptPage =
+type TranscriptPage =
   | { kind: "items"; utterances: Utterance[]; marks: Entry[]; outlines: Entry[]; count: number; nextCursor?: string }
   | { kind: "unavailable" }
   | { kind: "empty" }

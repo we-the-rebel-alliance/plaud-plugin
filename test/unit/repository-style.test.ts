@@ -1,7 +1,7 @@
 /**
  * The repository style, as `how-we-work/repository-style.md` states it: the README's sections, the docs site and its
- * jobs, and no legacy word in prose. `scripts/repository-check` checks the same rules from outside; this test keeps them
- * true between runs, so a pull request that breaks one fails the repository's own gate.
+ * jobs, and no legacy word in prose. This test keeps them true, so a pull request that breaks one fails the
+ * repository's own gate.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"

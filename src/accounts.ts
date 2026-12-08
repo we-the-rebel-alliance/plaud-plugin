@@ -10,7 +10,7 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { serverName } from "./provider/client.js"
 
 /** The context part registration needs: the two transforms a plugin's setup context has. */
-export type AccountsContext = Pick<Plugin.Context, "integration" | "mcp">
+type AccountsContext = Pick<Plugin.Context, "integration" | "mcp">
 
 /** Register one Plaud MCP server per alias, with any problem recorded for `status`. */
 export function registerPlaudAccounts(context: AccountsContext, manifest: Manifest, options: Readonly<Record<string, unknown>>, url: string): Promise<AccountsRegistration> {
@@ -22,7 +22,7 @@ export function registerPlaudAccounts(context: AccountsContext, manifest: Manife
 }
 
 /** One server in OpenCode's own MCP list, as `ctx.mcp.list()` answers it. */
-export interface McpServerInfo {
+interface McpServerInfo {
   readonly name: string
   readonly status: { readonly status: string; readonly error?: string | undefined }
 }

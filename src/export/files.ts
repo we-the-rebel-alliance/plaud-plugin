@@ -52,7 +52,7 @@ export async function realFolder(folder: string): Promise<string> {
   }
 }
 
-export type Write = (chunk: Uint8Array) => Promise<void>
+type Write = (chunk: Uint8Array) => Promise<void>
 
 /**
  * The destination's real path inside an export root. Missing folders are created (0700) one level at a time below the

@@ -153,11 +153,12 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` runs the whole gate: typecheck, bundle and the committed-`dist/` freshness check, the unit, host and
-pack suites, `plugin-kit check` and `plugin-kit docs --check`; `npm run lint` is the lint gate. CI calls the
-organisation's reusable plugin workflow, which runs the lint, the typecheck, the bundle freshness check, `npm test` (the
-unit, host and pack suites), both `plugin-kit` checks and actionlint. Two local jobs build the site strictly with its
-self-hosted faces, and run the brand guard and its self-test. The required `ci` job fails unless every one passes.
+`npm run check` runs the whole gate: typecheck, the bundle, the unit, host and pack suites, `plugin-kit check` and
+`plugin-kit docs --check`; `npm run lint` is the lint gate. CI calls the organisation's reusable plugin workflow, which
+runs the lint, the typecheck, `npm run bundle && git diff --exit-code dist/` (the committed-`dist/` freshness check),
+`npm test` (the unit, host and pack suites), both `plugin-kit` checks and actionlint. Two local jobs build the site
+strictly with its self-hosted faces, and run the brand guard and its self-test. The required `ci` job fails unless every
+one passes.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the pull request rules, the manifest-first order for a new capability and the
 contract pin; [Testing](docs/development/testing.md) has the projects.
 

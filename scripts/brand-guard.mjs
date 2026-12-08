@@ -21,7 +21,7 @@ const EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".json
 const EXCEPT_DIRS = new Set(["test", "tests", "fixtures", "docs", "evals", "scripts", "bench", ".github", "node_modules", "dist", "build", "site", "coverage", "vendor", "references", "stub", ".git"])
 const EXCEPT_FILES = new Set(["CHANGELOG.md", "package-lock.json"])
 /** The words the platform's products own, assembled here so this file writes none of them. */
-export const BRANDS = [["jel", "ly"].join(""), ["to", "qan"].join(""), ["ru", "ne"].join("")]
+const BRANDS = [["jel", "ly"].join(""), ["to", "qan"].join(""), ["ru", "ne"].join("")]
 /**
  * A product name starts a token, so a prefix or a compound is read wherever the name begins. Only the third name
  * needs a leading letter boundary, so an ordinary word such as `prune` does not match.
@@ -30,7 +30,7 @@ const TOKEN = new RegExp(`(?:${BRANDS[0]}|${BRANDS[1]})[-\\w.+]*|(?<![A-Za-z])${
 const VERSION = /^\d+\.\d+\.\d+$/u
 
 /** Every tracked runtime file, in sorted order, including a new file not yet committed. */
-export function runtimeFiles(root = ROOT) {
+function runtimeFiles(root = ROOT) {
   return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" })
     .split("\0")
     .filter(Boolean)
@@ -41,12 +41,12 @@ export function runtimeFiles(root = ROOT) {
 }
 
 /** The product names a file writes, lower-cased, once each. */
-export function namesIn(text) {
+function namesIn(text) {
   return new Set([...text.matchAll(TOKEN)].map((match) => match[0].toLowerCase().replace(/\.+$/u, "")))
 }
 
 /** The allowlist, flattened to `file -> Set(names)`. */
-export function readAllowlist(file = ALLOWLIST) {
+function readAllowlist(file = ALLOWLIST) {
   const document = JSON.parse(readFileSync(file, "utf8"))
   const allowed = new Map()
   for (const [task, files] of Object.entries(document.allowed ?? {})) {
@@ -64,7 +64,7 @@ export function readAllowlist(file = ALLOWLIST) {
 }
 
 /** Every name a file or its path writes that the allowlist does not name for it, and every entry the tree no longer writes. */
-export function brandFindings(files, allowed, root = ROOT, read = (file) => readFileSync(path.join(root, file), "utf8")) {
+function brandFindings(files, allowed, root = ROOT, read = (file) => readFileSync(path.join(root, file), "utf8")) {
   const findings = []
   for (const file of files) {
     // A name in the path is a name the product carries too, so a named path fails as its text would.
@@ -81,7 +81,7 @@ export function brandFindings(files, allowed, root = ROOT, read = (file) => read
 }
 
 /** The allowlist's removal names that no longer hold: a version the tree has already reached. */
-export function removalProblems(document, current = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).version) {
+function removalProblems(document, current = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).version) {
   const problems = []
   for (const [task, removeIn] of Object.entries(document.removeIn ?? {})) {
     if (typeof removeIn !== "string" || removeIn === "") {

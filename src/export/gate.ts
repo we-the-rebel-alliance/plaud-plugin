@@ -20,7 +20,7 @@ export interface ExportLocation {
 }
 
 /** The rules the host would evaluate: the agent's, then the session's. */
-export interface RuleSource {
+interface RuleSource {
   agentRules(agent: string): Promise<readonly Rule[]>
   sessionRules(sessionID: string): Promise<readonly Rule[]>
 }

@@ -2,10 +2,7 @@
 import { isRecord, nonEmpty, unreadable } from "./client.js"
 
 /** The `get_file` field holding the signed audio link, a credential valid for about 24 hours. */
-export const AUDIO_URL_FIELD = "presigned_url"
-
-/** The signed link to each source or note item in `get_file` (`source_list`, `note_list`) and `get_note`. */
-export const DATA_LINK_FIELD = "data_link"
+const AUDIO_URL_FIELD = "presigned_url"
 
 export interface RecordingMeta {
   id: string

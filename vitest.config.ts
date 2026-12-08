@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config"
 /**
  * One project per `npm run check` stage:
  * - unit: handlers, provider mapping, settings, the export matcher against the host's, and the recorded fixture;
- * - host: the built plugin in an embedded OpenCode 2.4.1 host, on a loopback fake Plaud;
+ * - host: the built plugin in an embedded OpenCode 2.4.5 host, on a loopback fake Plaud;
  * - pack: the packed tarball, installed alone and loaded by stock OpenCode.
  */
 export default defineConfig({
