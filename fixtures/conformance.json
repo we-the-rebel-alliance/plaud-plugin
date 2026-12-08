@@ -236,15 +236,15 @@
             "items": [
               {
                 "id": "w-4",
-                "text": "Voice memo · 2026-11-10 07:00 UTC · 1 min"
+                "text": "Voice memo \u00b7 2026-11-10 07:00 UTC \u00b7 1 min"
               },
               {
                 "id": "w-3",
-                "text": "Board meeting · 2026-11-09 08:15 UTC · 1 h 0 min"
+                "text": "Board meeting \u00b7 2026-11-09 08:15 UTC \u00b7 1 h 0 min"
               },
               {
                 "id": "w-2",
-                "text": "Customer call · 2026-11-04 14:30 UTC · 2 min"
+                "text": "Customer call \u00b7 2026-11-04 14:30 UTC \u00b7 2 min"
               }
             ],
             "editable": false
@@ -259,12 +259,12 @@
     "emitted": [],
     "status": {
       "name": "plaud",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "host": {
-        "version": "2.4.1",
+        "version": "2.4.5",
         "range": ">=2.4.1 <2.5.0",
         "tested": [
-          "2.4.1"
+          "2.4.5"
         ]
       },
       "state": "ready",

@@ -29,8 +29,8 @@ one per alias.
 - **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
   its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
   Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.1`, pinned by tag and commit
-  `ae5b758c92cc6652d8738ce130b766026cfbbabd`; OpenCode's public plugin API `2.4.1`, tested `>=2.4.1 <2.5.0`; and
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.3`, pinned by tag and commit
+  `a1c2ddc6f4337d061285081cb70a884ce8891f90`; OpenCode's public plugin API `2.4.5`, tested `>=2.4.1 <2.5.0`; and
   Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
   `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
@@ -55,7 +55,7 @@ one per alias.
 
 ```sh
 # Install the plugin at the release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.4
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."
@@ -137,7 +137,7 @@ Every failure reads `CODE: What happened. Next step: What to do.`
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
-| `PERMISSION_DENIED` | the person's grant does not cover the call |
+| `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
 | `PLAN_USED` | the plan was already used by an earlier commit |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
