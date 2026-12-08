@@ -9,7 +9,7 @@ import { build } from "esbuild"
 import { describe, expect, test } from "vitest"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
-const HOST = ["@opencode/plugin", "@opencode/plugin/*", "@opencode/schema", "@opencode/schema/*"]
+const HOST = ["@opencode/plugin", "@opencode/plugin/*"]
 const PLUGIN = "@we-the-rebel-alliance/plaud-plugin"
 
 /** A package name from an esbuild input path, or undefined for the plugin's own sources. */

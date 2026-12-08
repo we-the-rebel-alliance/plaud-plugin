@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Polish on OpenCode 2.4.5 and plugin-contract v0.4.3: the docs say 2.4.5 wherever they said 2.4.1, and the greenfield
+sweep leaves no dead export.
+
+- **Docs and prose:** the host is 2.4.5 everywhere the docs and comments describe it, `AGENTS.md` and the docs layout
+  name `test/unit/` and the brand guard, and the gate descriptions in `README.md`, `CONTRIBUTING.md` and the testing and
+  architecture pages say what `npm run check` proves and what the reusable CI adds.
+- **Dead-code sweep:** every symbol `src/`, `test/` and `scripts/` exports is imported by name from another file; a
+  helper only one file uses is private to it. The dead `DATA_LINK_FIELD` constant and the re-exported `ExportLocation`
+  type are gone, and the doc claim that all of `@opencode/*` stays external now names `@opencode/plugin` alone.
+- **No 2.4.1 compatibility shim:** the host harness calls `createWithHost`, the 2.4.5 entry, instead of probing for both
+  shapes, and `@opencode/schema` leaves the build's external list, which only `@opencode/plugin` still needs.
+- **A guard:** `test/unit/dead-code.test.ts` fails on an export no other file imports, in the tree or planted.
+
 ## [0.0.4] - 2026-12-08
 
 Runs on OpenCode 2.4.5 and plugin-contract v0.4.3, on the reviewed organisation workflows.

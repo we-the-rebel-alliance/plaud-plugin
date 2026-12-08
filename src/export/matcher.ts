@@ -12,10 +12,10 @@
  * `test/matcher.test.ts` compares this implementation with the host's real `evaluate` on all three platforms.
  */
 
-export type Effect = "allow" | "ask" | "deny"
+type Effect = "allow" | "ask" | "deny"
 
 /** The actions whose resources are paths, matched without case on darwin. */
-export const PATH_ACTIONS = ["external_directory", "read", "edit"] as const
+const PATH_ACTIONS = ["external_directory", "read", "edit"] as const
 
 /** A resource the host reads as a Windows path whatever the platform: a drive, a UNC share or backslashes. */
 const WINDOWS_REST = /^(?:[A-Za-z]:[\\/]|\/\/|\\\\)/

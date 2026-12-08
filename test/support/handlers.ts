@@ -6,9 +6,9 @@ import { manifest, packageName, version } from "../../src/manifest.js"
 import { createFakeProvider, type FakeProvider } from "../fixtures/plaud-provider.js"
 
 /** The fixture's clock: after every fake recording has settled. */
-export const NOW = Date.parse("2026-11-20T00:00:00.000Z")
+const NOW = Date.parse("2026-11-20T00:00:00.000Z")
 
-export interface RuntimeParts {
+interface RuntimeParts {
   readonly provider?: FakeProvider
   readonly now?: number
   readonly exportRoots?: readonly string[]

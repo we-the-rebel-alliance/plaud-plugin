@@ -51,7 +51,7 @@ const NOTE = [{ data_id: "note-1", data_type: "auto_sum_note", data_tab_name: "S
 /** The most segments one page carries, so a long transcript is read page by page. */
 const SEGMENTS_PER_PAGE = 2
 
-export interface FakeOptions {
+interface FakeOptions {
   /** Where the signed audio link points; the default is a host that refuses, which no unit test reaches. */
   readonly audioBase?: string
 }

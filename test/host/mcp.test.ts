@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { startHost } from "./harness.js"
 
 /**
- * MCP registration on a real OpenCode 2.4.1 host: the plugin itself must register one server per configured account,
+ * MCP registration on a real OpenCode 2.4.5 host: the plugin itself must register one server per configured account,
  * `plaud` for `default` and `plaud-<alias>` for every other alias, on an empty temp project and an isolated config.
  */
 describe("MCP registration", () => {

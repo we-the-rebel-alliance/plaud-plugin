@@ -16,7 +16,7 @@ import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
-const HOST = ["@opencode/plugin", "@opencode/plugin/*", "@opencode/schema", "@opencode/schema/*"]
+const HOST = ["@opencode/plugin", "@opencode/plugin/*"]
 const allowed = (path) => path.startsWith("node:") || builtinModules.includes(path) || HOST.some((name) => (name.endsWith("/*") ? path.startsWith(name.slice(0, -1)) : path === name))
 
 const result = await build({

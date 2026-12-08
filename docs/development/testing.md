@@ -15,17 +15,23 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
 
 - `test/status.test.ts`, `test/accounts.test.ts`, `test/events.test.ts` and `test/recent.test.ts` drive the handlers
   against the synthetic provider.
+- `test/late-uploads.test.ts` covers a device that reaches Plaud late: the settle window, the two-week lookback and the
+  `expired` gap.
 - `test/provider.test.ts` pins Plaud's wire shapes: the tool names, the payload readers and the cursor's order.
 - `test/settings.test.ts` holds the options to their schema and defaults.
+- `test/skills.test.ts` covers the skill loader: the YAML frontmatter and every check it refuses.
 - `test/export.test.ts` covers the plan and the commit, the destination rules and the atomic write.
 - `test/matcher.test.ts` compares the export's matcher with the host's own `evaluate`, on the cases the two must agree
   on. If OpenCode changes its matcher, this test fails; the fix is in the plugin, never in the expectation.
 - `test/fixture.test.ts` replays `fixtures/conformance.json` through the handlers, so a changed answer fails the test
   instead of drifting from the recording.
+- `test/unit/` holds the repository's own gate: the brand guard and its self-test, the lockfile floors, the bundled
+  notices, the dead-code sweep and the repository style (the README, the docs site, the CI workflows and the legacy
+  words).
 
 ## The host suite
 
-`test/host/` boots a real embedded OpenCode 2.4.1 host on a loopback fake Plaud and loads the built plugin in it. It
+`test/host/` boots a real embedded OpenCode 2.4.5 host on a loopback fake Plaud and loads the built plugin in it. It
 covers the tool list and the one namespace, the three doors, the access levels, Code Mode, the export's approvals and
 the `external_directory` gate, the skills and the pass-through tools. It reads `dist/`, so run `npm run bundle` first,
 as `npm run check` does.

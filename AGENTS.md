@@ -47,12 +47,13 @@ src/settings.ts           the options, validated and defaulted
 src/handlers/             one file per method: status, probe, events_list, recent, plan_export, export
 src/provider/             Plaud's endpoint and tool names; the host executor reads and Plaud's payload shapes
 src/export/               the file writer, the renderer and the external_directory gate
-test/                     unit tests, the host suite on a fake Plaud, the pack test and the synthetic provider
+test/                     the unit tests, the host suite on a fake Plaud, the pack test, the synthetic provider and
+                          test/unit/ (the repository's own gate: brand guard, lockfile floors, notices, style)
 skills/                   plaud, plaud-export, plaud-digest
 mkdocs.yml                the docs site, on the Material theme, built strictly in CI
 docs/                     index, getting-started/, guides/, reference/, development/, and the generated pages
 fixtures/conformance.json the recorded answers the kit replays
-scripts/                  build.mjs, clean.mjs and the fixture recorder
+scripts/                  build.mjs, clean.mjs, the fixture recorder and brand-guard.mjs with its allowlist
 ```
 
 ## Rules
@@ -71,7 +72,7 @@ scripts/                  build.mjs, clean.mjs and the fixture recorder
 7. **No secrets anywhere:** code, fixtures, docs, logs or status. A signed audio link is a credential.
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code.
 9. **One provider endpoint and one set of tool names**, in `src/provider/client.ts`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.4.1). `@opencode/core` appears in a test only, to prove the
+10. **Public OpenCode API only** (`@opencode/plugin` 2.4.5). `@opencode/core` appears in a test only, to prove the
     export's matcher against the host's own.
 
 ## The export
@@ -89,7 +90,7 @@ scripts/                  build.mjs, clean.mjs and the fixture recorder
 - `test/*.test.ts` drive the handlers, the provider mapping, the settings, the matcher and the recorded fixture.
 - `test/fixture.test.ts` replays `fixtures/conformance.json` through the handlers, so a changed answer fails the test
   instead of drifting from the recording. `npm run fixtures` rebuilds it.
-- `test/host/*` load the built plugin in the real embedded OpenCode 2.4.1 host on a loopback fake Plaud: doors, access
+- `test/host/*` load the built plugin in the real embedded OpenCode 2.4.5 host on a loopback fake Plaud: doors, access
   levels, Code Mode, the export's approvals and the `external_directory` gate.
 - `test/pack.test.ts` installs the packed tarball alone and loads it with stock OpenCode.
 

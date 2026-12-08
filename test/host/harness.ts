@@ -22,7 +22,7 @@ export const PLUGIN_ID = "plaud"
 
 type Sdk = typeof import("@opencode/sdk")
 /** The embedded host's client surface. The SDK's own interface loses most of its types to internal declarations. */
-export type Host = OpenCodeClient & {
+type Host = OpenCodeClient & {
   readonly sessions: OpenCodeClient["session"]
   readonly events: OpenCodeClient["event"]
   close(): Promise<void>
@@ -98,20 +98,12 @@ type Embedded = Awaited<ReturnType<Sdk["OpenCode"]["create"]>>
 
 /**
  * The SDK's host, with its own Automation service also running the scheduler, as `opencode serve` does (only a server
- * process starts it): `PromiseSdk.create` is what `OpenCode.create` calls, here with the SDK's `overrides`.
+ * process starts it): `createWithHost` is what `OpenCode.create` calls, here with the SDK's `overrides`.
  */
 async function createSdk(root: string, options: Parameters<Sdk["OpenCode"]["create"]>[0]): Promise<Embedded> {
   const load = (...path: string[]) => import(pathToFileURL(join(...path)).href)
   const modules = join(root, "..", "..")
-  // Up to @opencode/sdk 2.4.1 `PromiseSdk.create` takes the overrides as its second argument and returns the host; from
-  // 2.4.5 the entry is `createWithHost`, which takes the same options and returns `{ sdk, host }`. Read whichever the
-  // locked SDK ships.
-  const promiseOf = ["dist/promise.js", "dist/internal/promise.js"].find((path) => existsSync(join(root, path)))
-  if (promiseOf === undefined) throw new Error(`@opencode/sdk at ${root} ships no promise entry`)
-  const promise = await load(root, ...promiseOf.split("/"))
-  const create: ((options: unknown, embed?: unknown) => Promise<unknown>) | undefined =
-    promise.createWithHost ?? (typeof promise.PromiseSdk?.create === "function" ? promise.PromiseSdk.create.bind(promise.PromiseSdk) : undefined)
-  if (create === undefined) throw new Error(`@opencode/sdk at ${root} exposes no create`)
+  const promise = await load(root, "dist", "internal", "promise.js")
   const { Automation } = await load(modules, "@opencode", "core", "dist", "automation.js")
   const { Effect, Layer } = await load(modules, "effect", "dist", "index.js")
   const scheduling = Automation.node.mapLayer((layer: unknown) =>
@@ -124,10 +116,10 @@ async function createSdk(root: string, options: Parameters<Sdk["OpenCode"]["crea
       }),
     ).pipe(Layer.provide(layer)),
   )
-  const created = (await create(options, { overrides: [Automation.node.replace(scheduling)] })) as
-    | Embedded
-    | { readonly sdk: Embedded }
-  return "sdk" in created && created.sdk !== undefined ? created.sdk : (created as Embedded)
+  const created = (await promise.createWithHost(options, { overrides: [Automation.node.replace(scheduling)] })) as {
+    readonly sdk: Embedded
+  }
+  return created.sdk
 }
 
 /** How OpenCode answered a program run with nobody present: it ran and returned, or its message. */

@@ -8,15 +8,16 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { onThisMachine } from "./export/files.js"
 import { MCP_URL } from "./provider/client.js"
 
-export const DEFAULT_EXPORT_ROOT = "~/Plaud"
-export const DEFAULT_MAX_AUDIO_BYTES = 2 * 1024 ** 3
-export const DEFAULT_EXPORT_TIMEOUT_MS = 30 * 60_000
+const DEFAULT_EXPORT_ROOT = "~/Plaud"
+const DEFAULT_MAX_AUDIO_BYTES = 2 * 1024 ** 3
+const DEFAULT_EXPORT_TIMEOUT_MS = 30 * 60_000
+/** The ceilings the options are refused above, which `test/settings.test.ts` holds the refusals to. */
 export const MAX_AUDIO_BYTES = 64 * 1024 ** 3
 export const MAX_EXPORT_TIMEOUT_MS = 24 * 3_600_000
-export const ACCESS_LEVELS = ["all", "ask-changes", "read-only"] as const
-export type Access = (typeof ACCESS_LEVELS)[number]
+const ACCESS_LEVELS = ["all", "ask-changes", "read-only"] as const
+type Access = (typeof ACCESS_LEVELS)[number]
 
-export interface Settings {
+interface Settings {
   readonly access: Access
   /** The aliases the options declare, in their order. Empty: one `default` account. */
   readonly accounts: Readonly<Record<string, unknown>>
@@ -30,7 +31,7 @@ export interface Settings {
 }
 
 /** https, or plain http on this machine only. */
-export function secureUrl(url: URL): boolean {
+function secureUrl(url: URL): boolean {
   return url.protocol === "https:" || (url.protocol === "http:" && onThisMachine(url))
 }
 

@@ -20,7 +20,7 @@ await build({
   format: "esm",
   platform: "node",
   target: "es2022",
-  external: ["@opencode/plugin", "@opencode/plugin/*", "@opencode/schema", "@opencode/schema/*"],
+  external: ["@opencode/plugin", "@opencode/plugin/*"],
   legalComments: "none",
   logLevel: "warning",
 })
