@@ -103,7 +103,15 @@ type Embedded = Awaited<ReturnType<Sdk["OpenCode"]["create"]>>
 async function createSdk(root: string, options: Parameters<Sdk["OpenCode"]["create"]>[0]): Promise<Embedded> {
   const load = (...path: string[]) => import(pathToFileURL(join(...path)).href)
   const modules = join(root, "..", "..")
-  const { PromiseSdk } = await load(root, "dist", "promise.js")
+  // Up to @opencode/sdk 2.4.1 `PromiseSdk.create` takes the overrides as its second argument and returns the host; from
+  // 2.4.5 the entry is `createWithHost`, which takes the same options and returns `{ sdk, host }`. Read whichever the
+  // locked SDK ships.
+  const promiseOf = ["dist/promise.js", "dist/internal/promise.js"].find((path) => existsSync(join(root, path)))
+  if (promiseOf === undefined) throw new Error(`@opencode/sdk at ${root} ships no promise entry`)
+  const promise = await load(root, ...promiseOf.split("/"))
+  const create: ((options: unknown, embed?: unknown) => Promise<unknown>) | undefined =
+    promise.createWithHost ?? (typeof promise.PromiseSdk?.create === "function" ? promise.PromiseSdk.create.bind(promise.PromiseSdk) : undefined)
+  if (create === undefined) throw new Error(`@opencode/sdk at ${root} exposes no create`)
   const { Automation } = await load(modules, "@opencode", "core", "dist", "automation.js")
   const { Effect, Layer } = await load(modules, "effect", "dist", "index.js")
   const scheduling = Automation.node.mapLayer((layer: unknown) =>
@@ -116,7 +124,10 @@ async function createSdk(root: string, options: Parameters<Sdk["OpenCode"]["crea
       }),
     ).pipe(Layer.provide(layer)),
   )
-  return PromiseSdk.create(options, { overrides: [Automation.node.replace(scheduling)] })
+  const created = (await create(options, { overrides: [Automation.node.replace(scheduling)] })) as
+    | Embedded
+    | { readonly sdk: Embedded }
+  return "sdk" in created && created.sdk !== undefined ? created.sdk : (created as Embedded)
 }
 
 /** How OpenCode answered a program run with nobody present: it ran and returned, or its message. */

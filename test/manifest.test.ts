@@ -10,9 +10,9 @@ import { runtimeFor } from "./support/handlers.js"
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as Record<string, unknown> & { capabilities: unknown; devDependencies: Record<string, string> }
 
 describe("the package", () => {
-  it("is the org's plugin package at 0.0.3, with no runtime or peer dependency", () => {
+  it("is the org's plugin package at 0.0.4, with no runtime or peer dependency", () => {
     expect(packageName).toBe("@we-the-rebel-alliance/plaud-plugin")
-    expect(version).toBe("0.0.3")
+    expect(version).toBe("0.0.4")
     expect(pkg).not.toHaveProperty("dependencies")
     expect(pkg).not.toHaveProperty("peerDependencies")
     // The org publishes no package to npm (decision 0034): the Release is the publication.
@@ -25,16 +25,16 @@ describe("the package", () => {
     expect(Object.keys(pkg).filter((key) => /^(pre|post)?(install|prepare|pack|publish)/.test(key))).toEqual([])
   })
 
-  it("pins the contract and OpenCode 2.4.1 as dev dependencies", () => {
-    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1")
-    for (const name of ["@opencode/plugin", "@opencode/sdk", "@opencode/client"]) expect(pkg.devDependencies[name]).toBe("2.4.1")
+  it("pins the contract and OpenCode 2.4.5 as dev dependencies", () => {
+    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3")
+    for (const name of ["@opencode/plugin", "@opencode/sdk", "@opencode/client", "@opencode/core"]) expect(pkg.devDependencies[name]).toBe("2.4.5")
   })
 
   it("validates, and names the plugin, the namespace line and the host range", () => {
     expect(checkManifest(pkg.capabilities).ok).toBe(true)
     expect(manifest.plugin.name).toBe("plaud")
     expect(manifest.plugin.vendor).toEqual({ id: "plaud", name: "Plaud", domain: "plaud.ai" })
-    expect(manifest.plugin.host).toEqual({ opencode: ">=2.4.1 <2.5.0", tested: ["2.4.1"] })
+    expect(manifest.plugin.host).toEqual({ opencode: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
     expect(manifest.plugin.summary.length).toBeLessThanOrEqual(400)
     expect(manifest.plugin.summary).not.toMatch(/[\r\n]/)
   })

@@ -119,8 +119,8 @@ describe("doors", () => {
     expect(read.map((call) => call.arguments)).toEqual([{}, {}])
     expect(status).toMatchObject({
       name: "plaud",
-      version: "0.0.3",
-      host: { version: host.sdkVersion, range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
+      version: "0.0.4",
+      host: { version: host.sdkVersion, range: ">=2.4.1 <2.5.0", tested: ["2.4.5"] },
       state: "ready",
       accounts: [
         { alias: "work", state: "ready", owner: { id: "plaud:user-1", label: "Fixture" } },

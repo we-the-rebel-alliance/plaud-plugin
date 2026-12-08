@@ -6,7 +6,7 @@ The suite has three projects. `npm test` runs all of them, and `npm run check` r
 |---|---|---|
 | `npm test` | all three | every project below, in one run |
 | `npm run test:unit` | `unit` | the handlers, the provider mapping, the settings, the export matcher and the recorded fixture |
-| `npm run test:host` | `host` | the built plugin loads in the embedded OpenCode 2.4.1 host and behaves |
+| `npm run test:host` | `host` | the built plugin loads in the embedded OpenCode 2.4.5 host and behaves |
 | `npm run test:pack` | `pack` | the packed tarball installs alone and loads under stock OpenCode |
 
 A single file runs the same way: `npx vitest run --project unit test/export.test.ts`.

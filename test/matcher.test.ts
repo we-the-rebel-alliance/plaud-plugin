@@ -2,7 +2,7 @@
  * The export's matcher against OpenCode's own, on all three platforms.
  *
  * The host cannot see a plugin's file write, so the export evaluates `external_directory` itself. It must agree with
- * `@opencode/core` 2.4.1's `evaluate`, including the two shapes the 4a review found: a macOS deny whose case differs
+ * `@opencode/core` 2.4.5's `evaluate`, including the two shapes the 4a review found: a macOS deny whose case differs
  * from the on-disk path, and a Windows deny written with backslashes.
  */
 import { evaluate } from "@opencode/core/permission"
@@ -47,9 +47,10 @@ describe.each(["linux", "darwin", "win32"] as const)("on %s", (platform) => {
     expect(answer.plugin).toBe(answer.host)
   })
 
-  it("ignores case for a path action only on darwin", () => {
-    expect(onPlatform(platform, () => ignoresCase("external_directory"))).toBe(platform === "darwin")
-    expect(onPlatform(platform, () => ignoresCase("plaud.export"))).toBe(false)
+  it("follows the host's case flag for a path action", () => {
+    expect(onPlatform(platform, () => ignoresCase("external_directory"))).toBe(platform === "darwin" || platform === "win32")
+    expect(onPlatform(platform, () => ignoresCase("external_directory", "C:\\Users\\me\\report.md"))).toBe(true)
+    expect(onPlatform(platform, () => ignoresCase("plaud.export"))).toBe(platform === "win32")
   })
 
   it("matches with the host's flags", () => {

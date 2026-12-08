@@ -94,7 +94,7 @@ describe("the README", () => {
   })
 
   test("installs a release, never a branch", () => {
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.3")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.4")
     expect(readme).not.toContain("plaud-plugin#master")
   })
 })
@@ -178,7 +178,7 @@ interface CallerJob extends Job {
 
 /** The org's reusable workflow, at the commit this repository reviewed. */
 function reusable(name: string): string {
-  return `we-the-rebel-alliance/.github/.github/workflows/${name}@494b0603415be54b4028b4c33e4f64b1a3d98266`
+  return `we-the-rebel-alliance/.github/.github/workflows/${name}@9845d9676dc7424f09171cec82ebefa97e77b88a`
 }
 
 describe("the contract pin", () => {
