@@ -35,12 +35,6 @@ interface HostEvent {
   readonly data?: Record<string, unknown>
 }
 
-export interface Rule {
-  readonly action: string
-  readonly resource: string
-  readonly effect: "allow" | "deny" | "ask"
-}
-
 interface HostOptions {
   /** Plugin options. `url` defaults to the fake's signed-in endpoint and `exportRoots` to a fresh folder. */
   readonly options?: Record<string, unknown>
