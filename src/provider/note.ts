@@ -1,5 +1,5 @@
 /** Plaud's `get_note` tabs: one per app tab, its content already resolved. */
-import { isRecord, nonEmpty, unreadable } from "./client.js"
+import { isRecord, jsonText, nonEmpty, unreadable } from "./client.js"
 import { identifier } from "./recordings.js"
 
 export interface NoteTab {
@@ -19,7 +19,7 @@ export interface NoteTab {
 export function noteTabs(payload: unknown): NoteTab[] {
   if (!Array.isArray(payload)) unreadable("a note that is not a list of tabs")
   return payload.map((item) => {
-    if (!isRecord(item)) return { kind: "note", title: "Note", text: json(item) }
+    if (!isRecord(item)) return { kind: "note", title: "Note", text: jsonText(item) }
     const kind = identifier(item["data_type"]) ?? "note"
     const errorCode = item["data_error_code"]
     return {
@@ -29,11 +29,6 @@ export function noteTabs(payload: unknown): NoteTab[] {
       ...(typeof errorCode === "number" && errorCode !== 0 ? { errorCode } : {}),
     }
   })
-}
-
-function json(value: unknown): string {
-  if (typeof value === "string") return value
-  return JSON.stringify(value) ?? String(value)
 }
 
 function humanize(kind: string): string {

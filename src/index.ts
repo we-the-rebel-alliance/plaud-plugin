@@ -1,7 +1,7 @@
 /**
  * The plugin's one entry: `Plugin.define({ id, setup })`, the host gate, the accounts, and one `register` call.
  *
- * `register` wires doors 1–3 from `handlers`, resolves accounts, generates the access rules and builds the bus.
+ * `register` wires doors 1 to 3 from `handlers`, resolves accounts, generates the access rules and builds the bus.
  * This file never calls `ctx.tool`, `ctx.rpc` or `ctx.permission` itself; the provider reads Plaud through the host's
  * own MCP executors, and the one local write is the export.
  */

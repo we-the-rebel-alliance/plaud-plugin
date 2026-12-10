@@ -39,19 +39,21 @@ The release line is `vX.Y.Z`, and a consumer installs it by tag, never from `mas
 - `@we-the-rebel-alliance/plugin-contract` at `v0.4.3`. `package.json` pins the tag; `package-lock.json` pins commit
   `a1c2ddc6f4337d061285081cb70a884ce8891f90`. Its runtime modules are inlined into `dist/index.js`, and its licence is
   in `NOTICE`.
-- OpenCode's public plugin API at `2.4.5`, through the `@opencode/*` packages. The plugin starts only on
-  `>=2.4.1 <2.5.0` unless `allowUntestedHost` is set.
+- OpenCode's public plugin API at `2.4.5`, through `@opencode/plugin`. The plugin starts only on `>=2.4.1 <2.5.0`
+  unless `allowUntestedHost` is set.
 - Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`. Plaud owns the server, its five tools and their payloads,
   and OpenCode holds each account's sign-in through `/mcps`. This repository pins the endpoint, not a vendor version.
 
 ## Run by
 
-**Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode.
+**Run by:** a person's own OpenCode, which installs it from a release tag, and the managed host, which runs the
+release its deployment pins.
 
-The managed host in `app` installs the plugin from a release tag. A person installs it in their own OpenCode with:
+The managed host installs the plugin from the release tag its deployment pins. A person installs it in their own
+OpenCode with:
 
 ```sh
 opencode plugin add github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z
 ```
 
-`deploy` does not run or pin this repository.
+The deployment pins this repository by tag and by the SHA-256 of its packed tarball.

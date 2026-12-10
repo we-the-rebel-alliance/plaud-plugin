@@ -32,7 +32,7 @@ import {
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { TOOLS, type ToolName } from "../provider/client.js"
 import { recordingList, type RecordingMeta } from "../provider/recordings.js"
-import { OBJECT, refuseInput, refuseSource } from "./shared.js"
+import { OBJECT, refuseInput, refuseSource, utcDay } from "./shared.js"
 import { RECORDINGS, type HandlerRuntime, type Owners } from "./runtime.js"
 
 /** The declared source's page limit in bytes: package.json's `maxBytes` for `plaud.recordings`. */
@@ -72,8 +72,6 @@ interface Key {
 const compare = (a: Key, b: Key) => a.t - b.t || (a.i < b.i ? -1 : a.i > b.i ? 1 : 0)
 
 type Dated = RecordingMeta & { readonly time: number }
-
-const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10)
 
 /**
  * The recordings that started within [from, to], from every list_files page of the widened days. Its `date_from` and

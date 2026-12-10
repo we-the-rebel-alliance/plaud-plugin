@@ -39,7 +39,8 @@ A page names its account's owner, and the plugin keeps the owner only after a `p
 `since`, without the cursor. Never reuse another account's cursor: the plugin refuses it rather than starting again
 silently.
 
-`CURSOR_EXPIRED` means Plaud no longer keeps the history the cursor names. Read again from the oldest date you need.
+When Plaud holds a recording that reached it later than the page's lookback, the plugin never invents it and never
+refuses the cursor: the page carries `gap: { reason: "expired", since }` once, and a consumer reads again from `since`.
 
 ## `HOST_UNTESTED`
 

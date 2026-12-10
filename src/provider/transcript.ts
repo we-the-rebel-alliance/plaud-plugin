@@ -1,5 +1,5 @@
 /** Plaud's `get_transcript` pages: one block of segments, marks or outline topics at a time. */
-import { isRecord, nonEmpty, unreadable } from "./client.js"
+import { isRecord, jsonText, milliseconds, nonEmpty, unreadable } from "./client.js"
 
 export const TRANSCRIPT_BLOCKS = ["transaction", "transaction_polish", "outline", "mark_memo"] as const
 export type TranscriptBlock = (typeof TRANSCRIPT_BLOCKS)[number]
@@ -71,11 +71,11 @@ function itemsPage(items: readonly unknown[], block: TranscriptBlock, nextCursor
 
 /** A segment `{ start_time, end_time, content, speaker, ... }`. An item without text is kept as JSON, never dropped. */
 function utterance(item: unknown): Utterance {
-  if (!isRecord(item)) return { text: json(item) }
+  if (!isRecord(item)) return { text: jsonText(item) }
   const speaker = nonEmpty(item["speaker"])
   const startMs = milliseconds(item["start_time"])
   return {
-    text: nonEmpty(item["content"]) ?? json(item),
+    text: nonEmpty(item["content"]) ?? jsonText(item),
     ...(speaker === undefined ? {} : { speaker }),
     ...(startMs === undefined ? {} : { startMs }),
   }
@@ -83,18 +83,7 @@ function utterance(item: unknown): Utterance {
 
 /** An outline topic `{ start_time, end_time, topic }` or a highlight, read from `field`. */
 function entry(item: unknown, field: "topic" | "content"): Entry {
-  if (!isRecord(item)) return { text: json(item) }
+  if (!isRecord(item)) return { text: jsonText(item) }
   const startMs = milliseconds(item["start_time"])
-  return { text: nonEmpty(item[field]) ?? json(item), ...(startMs === undefined ? {} : { startMs }) }
-}
-
-function milliseconds(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value)) return undefined
-  const rounded = Math.round(value)
-  return rounded >= 0 ? rounded : undefined
-}
-
-function json(value: unknown): string {
-  if (typeof value === "string") return value
-  return JSON.stringify(value) ?? String(value)
+  return { text: nonEmpty(item[field]) ?? jsonText(item), ...(startMs === undefined ? {} : { startMs }) }
 }

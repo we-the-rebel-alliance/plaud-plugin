@@ -24,16 +24,11 @@ type Sdk = typeof import("@opencode/sdk")
 /** The embedded host's client surface. The SDK's own interface loses most of its types to internal declarations. */
 type Host = OpenCodeClient & {
   readonly sessions: OpenCodeClient["session"]
-  readonly events: OpenCodeClient["event"]
   close(): Promise<void>
 }
 type PluginEntry = Awaited<ReturnType<Host["plugin"]["list"]>>["data"][number]
 type ProbeContext = ReturnType<ReturnType<typeof createProbe>["context"]>
 type Tools = Awaited<ReturnType<ProbeContext["tool"]["list"]>>
-interface HostEvent {
-  readonly type: string
-  readonly data?: Record<string, unknown>
-}
 
 interface HostOptions {
   /** Plugin options. `url` defaults to the fake's signed-in endpoint and `exportRoots` to a fresh folder. */
@@ -58,12 +53,10 @@ export interface Harness {
   /** The SDK release under test. */
   readonly sdkVersion: string
   readonly exportRoot: string
-  readonly events: HostEvent[]
   /** The plugin's entry in the host's plugin list once it stopped loading. */
   readonly plugin: PluginEntry
   /** Every tool the host has registered at the location, with its executor. */
   tools(): Promise<Tools>
-  probe(): ReturnType<ReturnType<typeof createProbe>["context"]>
   session(agent?: string): Promise<string>
   /** Runs a registered tool's host executor with a session context, as the host would. */
   call(sessionID: string, tool: string, input: unknown, agent?: string): Promise<Outcome>
@@ -172,15 +165,6 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
     throw error
   }
 
-  const events: HostEvent[] = []
-  const stream = new AbortController()
-  const subscribed = (async () => {
-    try {
-      for await (const event of opencode.events.subscribe({ signal: stream.signal } as never)) events.push(event as unknown as HostEvent)
-    } catch {
-      // The stream ends when the host closes.
-    }
-  })()
   const location = { directory: work }
 
   const until = async <T>(what: string, read: () => Promise<T | undefined>, ms = 60_000): Promise<T> => {
@@ -226,10 +210,8 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
     location,
     sdkVersion,
     exportRoot,
-    events,
     until,
     tools: () => probe.context(work).tool.list(),
-    probe: () => probe.context(work),
     session: async (agent = "build") => (await opencode.sessions.create({ agent, location })).id,
     call: async (sessionID, tool, value, agent = "build") => {
       const found = (await harness.tools()).find((item) => item.id === tool)
@@ -265,10 +247,8 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
       return `${outcome.error} `
     },
     close: async () => {
-      stream.abort()
       try {
         await opencode.close()
-        await subscribed
       } finally {
         await fake.close()
         revoke()

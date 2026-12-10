@@ -2,8 +2,8 @@
  * The export's matcher against OpenCode's own, on all three platforms.
  *
  * The host cannot see a plugin's file write, so the export evaluates `external_directory` itself. It must agree with
- * `@opencode/core` 2.4.5's `evaluate`, including the two shapes the 4a review found: a macOS deny whose case differs
- * from the on-disk path, and a Windows deny written with backslashes.
+ * `@opencode/core` 2.4.5's `evaluate`, including two shapes a review found: a macOS deny whose case differs from the
+ * on-disk path, and a Windows deny written with backslashes.
  */
 import { evaluate } from "@opencode/core/permission"
 import { afterEach, describe, expect, it } from "vitest"
