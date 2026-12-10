@@ -1,0 +1,9 @@
+# Labels this repository's workflows name that GitHub does not host. `ci.yml` and `docs.yml` ask for the org's public
+# runner, `boxd-public` (decision 0025), and actionlint refuses a label it does not know unless it is named here.
+# The other scale sets are named so a local actionlint run reads the same config the organisation's workflows use.
+self-hosted-runner:
+  labels:
+    - boxd
+    - boxd-public
+    - boxd-windows
+    - boxd-deploy
