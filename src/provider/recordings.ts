@@ -1,5 +1,5 @@
 /** Plaud's recording payloads, read tolerantly. An answer the plugin cannot read is refused, never treated as empty. */
-import { isRecord, nonEmpty, unreadable } from "./client.js"
+import { isRecord, milliseconds, nonEmpty, unreadable } from "./client.js"
 
 /** The `get_file` field holding the signed audio link, a credential valid for about 24 hours. */
 const AUDIO_URL_FIELD = "presigned_url"
@@ -43,13 +43,6 @@ export function recordingList(payload: unknown): RecordingMeta[] {
 /** The signed audio link of a `get_file` payload, when Plaud has one. */
 export function audioUrl(payload: unknown): string | undefined {
   return isRecord(payload) ? nonEmpty(payload[AUDIO_URL_FIELD]) : undefined
-}
-
-/** A non-negative whole number of milliseconds. */
-function milliseconds(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value)) return undefined
-  const rounded = Math.round(value)
-  return rounded >= 0 ? rounded : undefined
 }
 
 /**

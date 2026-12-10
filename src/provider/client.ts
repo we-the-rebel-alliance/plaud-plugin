@@ -134,6 +134,19 @@ export function nonEmpty(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value : undefined
 }
 
+/** A non-negative whole number of milliseconds, or undefined when the value is not one. */
+export function milliseconds(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined
+  const rounded = Math.round(value)
+  return rounded >= 0 ? rounded : undefined
+}
+
+/** A value as text: a string as it is, anything else as its JSON, and its `String` when it has no JSON. */
+export function jsonText(value: unknown): string {
+  if (typeof value === "string") return value
+  return JSON.stringify(value) ?? String(value)
+}
+
 /** A payload the plugin cannot read at all: refused rather than exported as an empty file. */
 export function unreadable(what: string): never {
   throw new SourceError({

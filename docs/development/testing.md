@@ -17,7 +17,8 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
   against the synthetic provider.
 - `test/late-uploads.test.ts` covers a device that reaches Plaud late: the settle window, the two-week lookback and the
   `expired` gap.
-- `test/provider.test.ts` pins Plaud's wire shapes: the tool names, the payload readers and the cursor's order.
+- `test/provider.test.ts` pins Plaud's wire shapes: the host result unwrapping and every payload reader.
+- `test/manifest.test.ts` holds the package, the method table and the sources to the manifest they declare.
 - `test/settings.test.ts` holds the options to their schema and defaults.
 - `test/skills.test.ts` covers the skill loader: the YAML frontmatter and every check it refuses.
 - `test/export.test.ts` covers the plan and the commit, the destination rules and the atomic write.

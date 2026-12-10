@@ -1,6 +1,6 @@
 /**
  * The real OpenCode 2.4.5 host registers every `skills/<name>/SKILL.md` after load, with the description a YAML parser
- * reads from the file — not the block marker `>`, `|` or an empty string.
+ * reads from the file, not the block marker `>`, `|` or an empty string.
  *
  * The host runs on an empty temp project: OpenCode discovers `<project>/skills/` itself, so a repository-root project
  * would let the test pass without `registerSkills`. The skills must come from the plugin's transform alone.

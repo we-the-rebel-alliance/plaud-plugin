@@ -65,12 +65,12 @@ describe("activation and registration", () => {
     })
   })
 
-  it("registers no command, so the pre-4b /plaud-status has no new counterpart", async () => {
+  it("registers no command", async () => {
     const { data } = await host.opencode.command.list({ location: host.location })
     expect(data.filter((command) => command.name.startsWith("plaud"))).toEqual([])
   })
 
-  it("adds no agent of its own, like v0.0.9", async () => {
+  it("adds no agent of its own", async () => {
     const { data } = await host.opencode.agent.list({ location: host.location })
     expect(data.filter((agent) => agent.id.startsWith("plaud"))).toEqual([])
   })

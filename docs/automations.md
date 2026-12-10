@@ -13,9 +13,9 @@ the automation's state.
 ## The recipe
 
 1. Read `tools.plaud.events_list` with the account and the cursor saved by the previous run.
-2. Apply the page's events, apply its `removals`, then save the `cursor` it answers in the automation's state.
-3. If `failed` is not empty, keep the old cursor: a failed event holds the read back. `refused[]` does not: those events
-   are never delivered, and the cursor has moved past them.
+2. Apply the page's events, then save the `cursor` it answers in the automation's state. The plugin declares no writes,
+   so a page carries no `removals` and no `failed`.
+3. A page can carry `refused[]`: those events are never delivered, and the cursor has moved past them.
 4. Read again on the suggested cadence. `more: true` means another page is ready now, not that the source is done.
 5. When a page carries `gap: { reason: "expired", since }`, a recording reached Plaud more than two weeks after it
    started: report the gap and read again from `since`, rather than inventing the missing recordings.

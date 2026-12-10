@@ -5,6 +5,12 @@
 Polish on OpenCode 2.4.5 and plugin-contract v0.4.3: the docs say 2.4.5 wherever they said 2.4.1, and the greenfield
 sweep leaves no dead export.
 
+- **Greenfield sweep:** the two duplicated `milliseconds` helpers and the two duplicated JSON-to-text helpers now live
+  once, in `src/provider/client.ts`; the two `utcDay` helpers live once, in `src/handlers/shared.ts`; the redundant
+  `Math.max(MIN_PAGE_SIZE, PAGE_SIZE)` asks for `PAGE_SIZE`; the host harness's unread event stream, unread
+  `probe()` accessor and unread fake `downloads` list are gone, as are the fake's two branches no test reaches; and
+  `docs/automations.md`, `docs/reference/errors.md`, `docs/reference/contract.md`, `docs/development/testing.md` and
+  the `Run by` line in `README.md` and `docs/reference/contract.md` say what ships. Two comments lost an en dash.
 - **Docs and prose:** the host is 2.4.5 everywhere the docs and comments describe it, `AGENTS.md` and the docs layout
   name `test/unit/` and the brand guard, and the gate descriptions in `README.md`, `CONTRIBUTING.md` and the testing and
   architecture pages say what `npm run check` proves and what the reusable CI adds.

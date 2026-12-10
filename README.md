@@ -32,8 +32,8 @@ one per alias.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.3`, pinned by tag and commit
   `a1c2ddc6f4337d061285081cb70a884ce8891f90`; OpenCode's public plugin API `2.4.5`, tested `>=2.4.1 <2.5.0`; and
   Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
-- **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
-  `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
+- **Run by:** a person's own OpenCode, which installs it from a release tag, and the managed host, which runs the
+  release its deployment pins.
 
 ## Highlights
 

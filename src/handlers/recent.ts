@@ -9,13 +9,12 @@ import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/regis
 import { TOOLS } from "../provider/client.js"
 import { recordingList, type RecordingMeta } from "../provider/recordings.js"
 import { RECENT, type HandlerRuntime } from "./runtime.js"
+import { utcDay } from "./shared.js"
 
-/** Plaud's server refuses a `page_size` below 10, so a smaller limit still asks for 10 and keeps the first ones. */
-const MIN_PAGE_SIZE = 10
 /** The list registry holds 50 items. */
 const LIST_CAP = 50
 const LIST_WINDOW_MS = 40 * 86_400_000
-/** Plaud's default page. */
+/** Plaud's default page, and the smallest it accepts: a smaller limit keeps the first of these. */
 const PAGE_SIZE = 20
 /** The most list_files pages one read takes. */
 const MAX_PAGES = 50
@@ -98,7 +97,7 @@ export function recentHandler(runtime: HandlerRuntime): MethodHandler {
       const found: RecordingMeta[] = []
       for (let page = 1; page <= MAX_PAGES && found.length < LIST_CAP; page++) {
         const recordings = recordingList(
-          await runtime.provider.read(call.account, TOOLS.list, { date_from: utcDay(now - LIST_WINDOW_MS), date_to: utcDay(now), page, page_size: Math.max(MIN_PAGE_SIZE, PAGE_SIZE) }, call),
+          await runtime.provider.read(call.account, TOOLS.list, { date_from: utcDay(now - LIST_WINDOW_MS), date_to: utcDay(now), page, page_size: PAGE_SIZE }, call),
         )
         found.push(...recordings)
         if (recordings.length < PAGE_SIZE) break
@@ -123,5 +122,3 @@ export function recentHandler(runtime: HandlerRuntime): MethodHandler {
     },
   }
 }
-
-const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10)

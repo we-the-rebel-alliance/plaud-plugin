@@ -13,6 +13,9 @@ export function refuseInput(problems: readonly string[]): never {
   throw new SourceError({ code: "INPUT_INVALID", what: problems.join("; "), next: "Pass only the input the method's schema describes." })
 }
 
+/** A time as the UTC day Plaud's `list_files` filters on, `YYYY-MM-DD`. */
+export const utcDay = (time: number): string => new Date(time).toISOString().slice(0, 10)
+
 /** Refuse a source this plugin does not have. */
 export function refuseSource(source: string): never {
   throw new SourceError({ code: "SOURCE_UNKNOWN", what: `${source} is not a source of plaud`, next: "Read the recordings source, or omit source." })
