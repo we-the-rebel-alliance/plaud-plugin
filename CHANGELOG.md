@@ -2,8 +2,11 @@
 
 ## Unreleased
 
-Polish on OpenCode 2.4.5 and plugin-contract v0.4.3: the docs say 2.4.5 wherever they said 2.4.1, and the greenfield
+Polish on OpenCode 2.4.5 and plugin-contract v0.5.0: the docs say 2.4.5 wherever they said 2.4.1, and the greenfield
 sweep leaves no dead export.
+
+- **Contract pin and telemetry:** `plugin-contract` moves to `v0.5.0`, commit `998140ecede77730e394dbde4dbdbc5fdb253557`,
+  passing `{ telemetry: { version } }` to `register(...)` and stripping trace headers on external audio downloads.
 
 - **Docs and prose:** the host is 2.4.5 everywhere the docs and comments describe it, `AGENTS.md` and the docs layout
   name `test/unit/` and the brand guard, and the gate descriptions in `README.md`, `CONTRIBUTING.md` and the testing and

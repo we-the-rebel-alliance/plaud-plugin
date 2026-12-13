@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { link, lstat, mkdir, open, realpath, rename, unlink } from "node:fs/promises"
 import { basename, dirname, join, resolve, sep } from "node:path"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
+import { stripTraceHeaders } from "@we-the-rebel-alliance/plugin-contract/telemetry"
 
 /** The audio download's limits. */
 const MAX_REDIRECTS = 5
@@ -133,7 +134,7 @@ export async function download(link: string, options: { readonly maxBytes: numbe
   for (let redirects = 0; ; redirects++) {
     let response: Response
     try {
-      response = await fetch(url.href, { signal: options.signal, redirect: "manual" })
+      response = await fetch(url.href, { headers: stripTraceHeaders(), signal: options.signal, redirect: "manual" })
     } catch (error) {
       if (options.signal.aborted) throw error
       throw new SourceError({ code: "UNAVAILABLE", what: "the audio download could not start", next: "Check the network connection, then retry." })
