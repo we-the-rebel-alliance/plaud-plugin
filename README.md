@@ -29,8 +29,8 @@ one per alias.
 - **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
   its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
   Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.3`, pinned by tag and commit
-  `a1c2ddc6f4337d061285081cb70a884ce8891f90`; OpenCode's public plugin API `2.4.5`, tested `>=2.4.1 <2.5.0`; and
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.5.0`, pinned by tag and commit
+  `998140ecede77730e394dbde4dbdbc5fdb253557`; OpenCode's public plugin API `2.4.5`, tested `>=2.4.1 <2.5.0`; and
   Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
   `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.

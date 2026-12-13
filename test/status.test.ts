@@ -107,7 +107,7 @@ describe("status", () => {
 describe("status account telemetry", () => {
   /** One written event, as the log records it: the type, and the account it names. */
   function accountEvent(event: TelemetryEvent): { type: string; account: unknown } {
-    return { type: event.type, account: event.data["account"]?.value }
+    return { type: event.type, account: event.data["account"] }
   }
 
   it("writes one event when a status changes an account, and none when the list repeats", async () => {
@@ -130,8 +130,8 @@ describe("status account telemetry", () => {
 
       await status.run({}, callFor("work"))
       expect(log.read().map(accountEvent)).toEqual([
-        { type: "account.signed_in.v1", account: "work" },
-        { type: "account.signed_in.v1", account: "personal" },
+        { type: "account.signed_in@1", account: "work" },
+        { type: "account.signed_in@1", account: "personal" },
       ])
 
       await status.run({}, callFor("work"))
@@ -140,9 +140,9 @@ describe("status account telemetry", () => {
       work = "needs_sign_in"
       await status.run({}, callFor("work"))
       expect(log.read().map(accountEvent)).toEqual([
-        { type: "account.signed_in.v1", account: "work" },
-        { type: "account.signed_in.v1", account: "personal" },
-        { type: "account.signed_out.v1", account: "work" },
+        { type: "account.signed_in@1", account: "work" },
+        { type: "account.signed_in@1", account: "personal" },
+        { type: "account.signed_out@1", account: "work" },
       ])
     } finally {
       if (previous === undefined) delete process.env["XDG_DATA_HOME"]

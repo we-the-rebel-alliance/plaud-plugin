@@ -51,6 +51,7 @@ export function callFor(account: string, plan?: unknown): MethodCall {
     signal: new AbortController().signal,
     progress: async () => undefined,
     account,
+    traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     ...(plan === undefined ? {} : { plan }),
     bus: { emit: async () => ({ ok: true }) },
     unguardedAgents: async () => ({ ok: true, agents: [] }),
