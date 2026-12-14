@@ -27,7 +27,7 @@ export function runtimeFor(parts: RuntimeParts = {}): HandlerRuntime {
     packageName,
     manifest,
     version,
-    hostVersion: "2.4.5",
+    hostVersion: "2.5.1",
     accounts: plan.value.accounts,
     accountProblems: [],
     accountSignal: parts.accountSignal ?? (async () => ({ state: "ready" })),

@@ -32,9 +32,14 @@ const LEGACY: readonly { readonly what: string; readonly pattern: RegExp }[] = [
   { what: "history", pattern: /\b(?:split from|formerly|moved from|renamed from)\b/i }
 ]
 
-/** The prose of a file: code blocks, HTML comments and inline code say nothing about a legacy word. */
+/**
+ * The prose of a file: code blocks, HTML comments and inline code say nothing about a legacy word, and neither does a
+ * managed block, which `repo-check --fix` generates and an editor never writes by hand.
+ */
 function prose(text: string): string {
   return text
+    .replace(/<!-- header:start -->[\s\S]*?<!-- header:end -->/g, "")
+    .replace(/<!-- org-baseline:start -->[\s\S]*?<!-- org-baseline:end -->/g, "")
     .replace(/```[\s\S]*?```/g, "")
     .replace(/~~~[\s\S]*?~~~/g, "")
     .replace(/<!--[\s\S]*?-->/g, "")
@@ -94,7 +99,7 @@ describe("the README", () => {
   })
 
   test("installs a release, never a branch", () => {
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.4")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.5")
     expect(readme).not.toContain("plaud-plugin#master")
   })
 })
@@ -176,9 +181,12 @@ interface CallerJob extends Job {
   readonly permissions?: Record<string, string>
 }
 
-/** The org's reusable workflow, at the commit this repository reviewed. */
-function reusable(name: string): string {
-  return `we-the-rebel-alliance/.github/.github/workflows/${name}@9845d9676dc7424f09171cec82ebefa97e77b88a`
+/** The commit of the org's reusable plugin release this repository reviewed. */
+const REVIEWED_RELEASE = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
+
+/** The org's reusable workflow: `master` for the CI-class checks, the reviewed commit for the release. */
+function reusable(name: string, ref = "master"): string {
+  return `we-the-rebel-alliance/.github/.github/workflows/${name}@${ref}`
 }
 
 describe("the contract pin", () => {
@@ -194,9 +202,10 @@ describe("the contract pin", () => {
 
   test("pins a released tag over git+https, and the lockfile resolves its commit", () => {
     expect(pin).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+$/)
+    expect(tag).toBe("v0.6.0")
+    expect(commit).toBe("b3af392c48abf670a85706b13230af0db119d63e")
     expect(lock.packages?.[""]?.devDependencies?.[NAME]).toBe(pin)
     expect(entry?.version).toBe(tag.slice(1))
-    expect(commit).toMatch(/^[0-9a-f]{40}$/)
     expect(entry?.resolved).toMatch(new RegExp(`^git\\+https://github\\.com/we-the-rebel-alliance/plugin-contract\\.git#${commit}$`))
   })
 
@@ -208,6 +217,15 @@ describe("the contract pin", () => {
     }
     expect(read("CONTRIBUTING.md")).toContain(pin)
     expect(read("NOTICE")).toContain(`## ${NAME} ${tag.slice(1)} (MIT)`)
+  })
+
+  test("carries the release it names: the package version and the OpenCode host it runs on", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      readonly version: string
+      readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
+    }
+    expect(pkg.version).toBe("0.0.5")
+    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
   })
 })
 
@@ -221,7 +239,7 @@ describe("CI", () => {
 
   test("calls the org's plugin CI on boxd-public, on a pull request, master and the merge queue", () => {
     expect(jobs["plugin"]?.uses).toBe(reusable("reusable-plugin-ci.yml"))
-    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true })
+    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
     expect(jobs["plugin"]?.steps).toBeUndefined()
     expect(Object.keys(workflow.on ?? {}).sort()).toEqual(["merge_group", "pull_request", "push"])
     expect(workflow.concurrency?.["group"]).toBe("ci-${{ github.workflow }}-${{ github.ref }}")
@@ -256,6 +274,13 @@ describe("CI", () => {
     expect(exists("scripts/brand-allowlist.json")).toBe(true)
   })
 
+  test("calls the org's repository standards check, at master, with the repository's kind", () => {
+    const standards = jobs["repo-check"]
+    expect(standards?.uses).toBe(reusable("reusable-repository-check.yml"))
+    expect(standards?.with).toEqual({ runner: "boxd-public", kind: "plugin" })
+    expect(standards?.steps).toBeUndefined()
+  })
+
   test("makes the required ci check fail closed", () => {
     const ci = jobs["ci"]
     const needs = typeof ci?.needs === "string" ? [ci.needs] : (ci?.needs ?? [])
@@ -263,7 +288,7 @@ describe("CI", () => {
     // A called workflow reports its checks as `<caller> / <callee>`, so the required check named exactly `ci` is this
     // job. A skipped required check reports a pass, so it runs whatever happened and tests every result itself.
     expect(ci?.if).toBe("always()")
-    expect([...needs].sort()).toEqual(["brand", "docs", "plugin"])
+    expect([...needs].sort()).toEqual(["brand", "docs", "plugin", "repo-check"])
     expect(ci?.["runs-on"]).toBe("boxd-public")
     expect(gate).toContain("for result in $RESULTS")
     expect(gate).toContain('if [ "$result" != "success" ]')
@@ -304,7 +329,7 @@ describe("the release workflow", () => {
     // The reusable publishes the Release from the committed dist/ and writes bare-filename SHA256SUMS. A tag goes on a
     // master commit whose `ci` passed; the caller grants the one write the Release needs and nothing else.
     const release = workflow.jobs?.["release"]
-    expect(release?.uses).toBe(reusable("reusable-plugin-release.yml"))
+    expect(release?.uses).toBe(reusable("reusable-plugin-release.yml", REVIEWED_RELEASE))
     expect(release?.with).toEqual({ runner: "boxd-public" })
     expect(release?.permissions?.["contents"]).toBe("write")
     expect(workflow.permissions?.["contents"]).toBe("read")

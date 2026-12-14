@@ -3,7 +3,9 @@
  *
  * The answer is the contract's `statusAnswer`, built from the manifest, the versions, one entry per alias, the problems
  * setup recorded and what `call.unguardedAgents()` answered. Each ready account's owner is read from Plaud through the
- * provider and kept for the pages; a read that fails leaves the owner out instead of failing status.
+ * provider and kept for the pages; a read that fails leaves the owner out instead of failing status. Each status list
+ * goes to the account recorder, and the call's `traceparent` and `tracestate` travel with it, so an `account.*@1` event
+ * continues the host's trace instead of starting one.
  */
 import { accountStatuses, createAccountTelemetry, statusAnswer, STATUS_SCHEMA, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
@@ -29,7 +31,10 @@ export function statusHandler(runtime: HandlerRuntime): MethodHandler {
         signals[account.alias] = { ...signal, ...(owner === undefined ? {} : { owner }) }
       }
       const statuses = accountStatuses(runtime.accounts, signals)
-      accountEvents.record(statuses)
+      accountEvents.record(statuses, {
+        traceparent: call.traceparent,
+        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+      })
       return statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,

@@ -1,9 +1,39 @@
 # Plaud plugin for OpenCode
 
+<!-- header:start -->
+<!-- header:meta {"title":"Plaud","tagline_1":"Plaud recordings in OpenCode.","tagline_2":"Voice notes, transcripts and exports.","strip":"plugin-contract \u00b7 MCP \u00b7 OpenMono docs","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
 [![ci](https://github.com/we-the-rebel-alliance/plaud-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/plaud-plugin/actions/workflows/ci.yml)
-[![docs](https://img.shields.io/badge/docs-we--the--rebel--alliance.github.io%2Fplaud--plugin-blue)](https://we-the-rebel-alliance.github.io/plaud-plugin/)
-[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/plaud-plugin?logo=github)](https://github.com/we-the-rebel-alliance/plaud-plugin/releases/latest)
-[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow)](LICENSE)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/plaud-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/plaud-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/plaud-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+ ____  _                 _
+|  _ \| | __ _ _   _  __| |
+| |_) | |/ _` | | | |/ _` |
+|  __/| | (_| | |_| | (_| |
+|_|   |_|\__,_|\__,_|\__,_|
+
+   Plaud recordings in OpenCode.
+   Voice notes, transcripts and exports.
+```
+
+<div align="center">
+
+**Plaud recordings in OpenCode. Voice notes, transcripts and exports.**
+plugin-contract · MCP · OpenMono docs
+
+[Docs](https://we-the-rebel-alliance.github.io/plaud-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/plaud-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 Plaud records conversations on a small device and uploads them when its app connects. This plugin connects OpenCode to
 your recordings through Plaud's hosted MCP server, so an agent can list the newest ones, follow them as a cursor-based
@@ -29,8 +59,8 @@ one per alias.
 - **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
   its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
   Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.5.0`, pinned by tag and commit
-  `998140ecede77730e394dbde4dbdbc5fdb253557`; OpenCode's public plugin API `2.4.5`, tested `>=2.4.1 <2.5.0`; and
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.6.0`, pinned by tag and commit
+  `b3af392c48abf670a85706b13230af0db119d63e`; OpenCode's public plugin API `2.5.1`, tested `>=2.4.5 <2.6.0`; and
   Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
   `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
@@ -55,7 +85,7 @@ one per alias.
 
 ```sh
 # Install the plugin at the release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.5
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."
@@ -63,7 +93,7 @@ opencode
 ```
 
 The export lands in `~/Plaud/transcript/` unless [`exportRoots`](docs/configuration.md) says otherwise. OpenCode
-`>=2.4.1 <2.5.0` is the tested range; another release is refused with `HOST_UNTESTED` unless `allowUntestedHost` is
+`>=2.4.5 <2.6.0` is the tested range; another release is refused with `HOST_UNTESTED` unless `allowUntestedHost` is
 set.
 
 ## Documentation
@@ -139,7 +169,7 @@ Every failure reads `CODE: What happened. Next step: What to do.`
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |

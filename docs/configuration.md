@@ -38,7 +38,7 @@ The options and their defaults, generated from `capabilities.options`.
 - `exportRoots` are the folders an export may write in; the first holds the default destination. A destination outside
   every root is refused.
 - `maxAudioBytes` caps one audio download; `exportTimeoutMs` caps the whole export, counted from the commit.
-- `allowUntestedHost` starts the plugin outside `>=2.4.1 <2.5.0`. Leave it `false`: an untested host gets
+- `allowUntestedHost` starts the plugin outside `>=2.4.5 <2.6.0`. Leave it `false`: an untested host gets
   `HOST_UNTESTED` and a next step.
 
 ## The export's default destination

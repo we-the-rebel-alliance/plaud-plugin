@@ -1,14 +1,15 @@
 name: ci
 
-# One called workflow, one required check. `plugin` calls the org's reusable plugin CI at the commit this repository
-# reviewed: `check` runs lint, typecheck, the committed bundle, the tests, `plugin-kit check` and the generated docs
-# check, `docs` builds the site with `mkdocs build --strict`, `actionlint` lints these workflows, and `install` proves
-# the pushed commit installs in OpenCode. A called workflow reports its checks as `plugin / check`, `plugin / docs` and
+# One called workflow, one required check. `plugin` calls the org's reusable plugin CI at `master`: `check` runs lint,
+# typecheck, the committed bundle, the tests, `plugin-kit check` and the generated docs check, `docs` builds the site
+# with `mkdocs build --strict`, `actionlint` lints these workflows, and `install` proves the pushed commit installs in
+# OpenCode 2.5.1. A called workflow reports its checks as `plugin / check`, `plugin / docs` and
 # so on, so the org ruleset's required check, `ci`, is this file's own top-level `ci`: it runs even when `plugin` failed
 # or was cancelled, and fails unless every job it needs succeeded, so a skipped job can never pass the required check.
 #
 # `docs` builds the site here too, for the face check the standard asks of every repository: the built site carries its
 # own OpenMono and Inter faces and asks no font host. `brand` runs the brand guard and proves it catches a planted name.
+# `repo-check` calls the org's repository standards check at `master` (decision 0058).
 #
 # It runs locally too: npm ci --ignore-scripts && npm run lint && npm run typecheck && npm run check.
 #
@@ -32,10 +33,11 @@ concurrency:
 jobs:
   plugin:
     name: plugin
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@master
     with:
       runner: boxd-public
       install: true
+      opencode-version: "2.5.1"
 
   docs:
     name: docs
@@ -84,12 +86,22 @@ jobs:
           node scripts/brand-guard.mjs --self-test
           node scripts/brand-guard.mjs
 
+  # The organisation's repository standards check (decision 0058): the README's sections and managed header, the
+  # AGENTS.md baseline and its budget, CODEOWNERS, the docs' OpenMono pins, the workflows' pins and runner labels, and
+  # the house style. It runs the same check the owner runs locally with `repo-check --local`.
+  repo-check:
+    name: repo-check
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
+    with:
+      runner: boxd-public
+      kind: plugin
+
   ci:
     name: ci
     # The required aggregate. It runs even when a needed job failed or was cancelled, and fails unless every needed job
     # succeeded, so a skipped or failed job can never pass the required check.
     if: always()
-    needs: [plugin, docs, brand]
+    needs: [plugin, docs, brand, repo-check]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:

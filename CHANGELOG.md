@@ -1,21 +1,35 @@
 # Changelog
 
-## Unreleased
+## 0.0.5 (2026-12-14)
 
-Polish on OpenCode 2.4.5 and plugin-contract v0.5.0: the docs say 2.4.5 wherever they said 2.4.1, and the greenfield
-sweep leaves no dead export.
+Moves the plugin to OpenCode 2.5.1 and plugin-contract v0.6.0, and adopts the organisation's repository standards
+check. No rule is loosened and no manifest method changes.
 
-- **Contract pin and telemetry:** `plugin-contract` moves to `v0.5.0`, commit `998140ecede77730e394dbde4dbdbc5fdb253557`,
-  passing `{ telemetry: { version } }` to `register(...)` and stripping trace headers on external audio downloads.
-
-- **Docs and prose:** the host is 2.4.5 everywhere the docs and comments describe it, `AGENTS.md` and the docs layout
+- **OpenCode 2.5.1.** `@opencode/plugin`, `@opencode/sdk`, `@opencode/client` and `@opencode/core` move from 2.4.5 to
+  `2.5.1` in `devDependencies`, and `capabilities.plugin.host` becomes `>=2.4.5 <2.6.0` with `tested: ["2.5.1"]`. The
+  permission matcher mirrors `@opencode/core` 2.5.1, and the host tests, the pack check, the conformance fixture and
+  the status assertions follow.
+- **`plugin-contract` 0.6.0.** The pin moves from the tag `v0.5.0` to the tag `v0.6.0`, which names the commit
+  `b3af392c48abf670a85706b13230af0db119d63e`, and `NOTICE` names the new version. `register(...)` receives
+  `{ telemetry: { version } }`, and the recorder strips trace headers on external audio downloads. The account recorder
+  continues the call's W3C trace, so `status` passes `call.traceparent` and `call.tracestate` into
+  `accountTelemetry.record`, and a test reads both back off the written events. A commit of a plan that already
+  completed is now idempotent: it answers the result the first commit recorded, and the handler does not run again.
+- **The organisation's reusable workflows.** `ci.yml` calls `reusable-plugin-ci.yml` at `master` with
+  `opencode-version: "2.5.1"` and adds the `repo-check` job, which calls `reusable-repository-check.yml` at `master`
+  with `kind: plugin`; the required `ci` check needs it too. `release.yml` pins
+  `df619fa03ec7fcd69cf0c415170edc204c6418b9`.
+- **Decision 0058's house style.** `LICENSE` names `we-the-rebel-alliance` as the copyright holder, `AGENTS.md` stays
+  inside its line budget with no stale release literal, and the README carries the managed header. The install pins
+  are `#v0.0.5`.
+- **Docs and prose:** the host is 2.5.1 everywhere the docs and comments describe it, `AGENTS.md` and the docs layout
   name `test/unit/` and the brand guard, and the gate descriptions in `README.md`, `CONTRIBUTING.md` and the testing and
   architecture pages say what `npm run check` proves and what the reusable CI adds.
 - **Dead-code sweep:** every symbol `src/`, `test/` and `scripts/` exports is imported by name from the file that
   declares it; a helper only one file uses is private to it. The dead `DATA_LINK_FIELD` constant, the re-exported
   `ExportLocation` type and the unused `Rule` interface in the host harness are gone, and the doc claim that all of
   `@opencode/*` stays external now names `@opencode/plugin` alone.
-- **No 2.4.1 compatibility shim:** the host harness calls `createWithHost`, the 2.4.5 entry, instead of probing for both
+- **No 2.4.1 compatibility shim:** the host harness calls `createWithHost`, the 2.5.1 entry, instead of probing for both
   shapes, and `@opencode/schema` leaves the build's external list, which only `@opencode/plugin` still needs.
 - **A guard:** `test/unit/dead-code.test.ts` resolves every module specifier to the file it names, so a symbol counts as
   used only when the importing file points at the file that exports it. It checks export declarations, `export { ... }`
