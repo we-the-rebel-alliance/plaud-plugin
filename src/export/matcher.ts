@@ -2,7 +2,7 @@
  * OpenCode's own permission matcher, mirrored for the one check the host cannot make for a plugin.
  *
  * The host does not see a plugin's local file write, so `export` evaluates the caller's `external_directory` rules
- * itself. It must evaluate them exactly as the host does (`@opencode/core` 2.4.5, `permission.evaluate`/`match`):
+ * itself. It must evaluate them exactly as the host does (`@opencode/core` 2.5.1, `permission.evaluate`/`match`):
  *
  * - an input's and a pattern's backslash is a `/` on every platform;
  * - `*` is any run of characters, `?` one character, and a trailing ` .*` is optional;

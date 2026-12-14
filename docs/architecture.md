@@ -20,7 +20,7 @@ namespace, the same tools in Code Mode, one RPC registration under `plaud`, the 
 ## The call path
 
 1. OpenCode loads `dist/index.js` through the package's `./server` export and calls `setup(ctx)`.
-2. `assertHost` refuses an OpenCode release outside `>=2.4.1 <2.5.0` with `HOST_UNTESTED`, unless
+2. `assertHost` refuses an OpenCode release outside `>=2.4.5 <2.6.0` with `HOST_UNTESTED`, unless
    `allowUntestedHost` is set.
 3. `src/accounts.ts` adds one remote MCP server per alias through `ctx.mcp.transform`, named `plaud` or
    `plaud-<alias>`, all on the one endpoint.

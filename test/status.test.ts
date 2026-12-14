@@ -28,7 +28,7 @@ describe("status", () => {
     expect(status).toEqual({
       name: "plaud",
       version,
-      host: { version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: ["2.4.5"] },
+      host: { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] },
       state: "ready",
       accounts: [
         { alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "Ana" } },
@@ -144,6 +144,26 @@ describe("status account telemetry", () => {
         { type: "account.signed_in@1", account: "personal" },
         { type: "account.signed_out@1", account: "work" },
       ])
+    } finally {
+      if (previous === undefined) delete process.env["XDG_DATA_HOME"]
+      else process.env["XDG_DATA_HOME"] = previous
+    }
+  })
+
+  it("continues the call's trace in every event it writes", async () => {
+    const data = tempDir("plaud-status-trace-")
+    const previous = process.env["XDG_DATA_HOME"]
+    process.env["XDG_DATA_HOME"] = data
+    try {
+      const status = handlersFor(runtimeFor()).status!
+      // The call carries a tracestate beside its traceparent, and the recorder writes both onto the event.
+      await status.run({}, { ...callFor("work"), tracestate: "vendor=value" })
+      const written = createEventLog({ path: join(data, "opencode", "plugin-data", "plaud", "events.jsonl") }).read()
+      expect(written).toHaveLength(2)
+      for (const event of written) {
+        expect(event.traceparent).toBe("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+        expect(event.tracestate).toBe("vendor=value")
+      }
     } finally {
       if (previous === undefined) delete process.env["XDG_DATA_HOME"]
       else process.env["XDG_DATA_HOME"] = previous

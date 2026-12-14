@@ -43,7 +43,7 @@ silently.
 
 ## `HOST_UNTESTED`
 
-OpenCode is outside the plugin's tested range `>=2.4.1 <2.5.0`. Install a supported release, or set `allowUntestedHost`
+OpenCode is outside the plugin's tested range `>=2.4.5 <2.6.0`. Install a supported release, or set `allowUntestedHost`
 to start anyway. A host nobody tested may work; nobody promised it.
 
 ## A title is missing from a page
