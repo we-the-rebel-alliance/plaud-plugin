@@ -36,8 +36,8 @@ The release line is `vX.Y.Z`, and a consumer installs it by tag, never from `mas
 
 **Consumes:** plugin-contract at its pinned version, OpenCode's public plugin API, and Plaud's hosted MCP server.
 
-- `@we-the-rebel-alliance/plugin-contract` at `v0.6.0`. `package.json` pins the tag; `package-lock.json` pins commit
-  `b3af392c48abf670a85706b13230af0db119d63e`. Its runtime modules are inlined into `dist/index.js`, and its licence is
+- `@we-the-rebel-alliance/plugin-contract` at `v0.8.0`. `package.json` pins the tag; `package-lock.json` pins commit
+  `97fdf34a7deb0aebacf364b94174312a9ed41eff`. Its runtime modules are inlined into `dist/index.js`, and its licence is
   in `NOTICE`.
 - OpenCode's public plugin API at `2.5.1`, through the `@opencode/*` packages. The plugin starts only on
   `>=2.4.5 <2.6.0` unless `allowUntestedHost` is set.

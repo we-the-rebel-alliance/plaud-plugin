@@ -12,7 +12,7 @@ import { registerPlaudAccounts, signalFor } from "./accounts.js"
 import type { Rule } from "./export/matcher.js"
 import { handlersFor, owners } from "./handlers/index.js"
 import { manifest, packageName, version } from "./manifest.js"
-import { createProvider, type ToolExecutor } from "./provider/client.js"
+import { createProvider, serverName, type ToolExecutor } from "./provider/client.js"
 import { loadSettings } from "./settings.js"
 import { readSkills, registerSkills } from "./skills.js"
 
@@ -28,9 +28,11 @@ export default Plugin.define({
     const plan = accountsOf(manifest, options)
     if (!plan.ok) throw new Error(`OPTIONS_INVALID: ${plan.problems.join("; ")}. Next step: fix the plugin's accounts option.`)
 
+    const ownerStore = owners()
     // Plaud's MCP server holds the credentials: one server per alias, named plaud or plaud-<alias>.
-    const registered = await registerPlaudAccounts(context, manifest, options, settings.url)
-
+    const registered = await registerPlaudAccounts(context, manifest, options, settings.url, {
+      onRevoke: (alias) => ownerStore.delete(alias),
+    })
 
     const handlers = handlersFor({
       packageName,
@@ -42,6 +44,32 @@ export default Plugin.define({
       async accountSignal(alias: string): Promise<AccountSignal> {
         const servers = (await context.mcp.list()).data
         return signalFor(alias, servers)
+      },
+      async accountDetails(alias: string) {
+        const server = serverName(alias)
+        const entry = (await context.mcp.list().catch(() => ({ data: [] }))).data.find((candidate) => candidate.name === server)
+        const integrationID = typeof entry?.integrationID === "string" && entry.integrationID !== "" ? entry.integrationID : undefined
+        let credentialID: string | undefined
+        let label: string | undefined
+        if (integrationID !== undefined) {
+          const activeConn = await context.integration.connection.active(integrationID).catch(() => undefined)
+          if (activeConn?.type === "credential") {
+            if (typeof activeConn.id === "string" && activeConn.id !== "") credentialID = activeConn.id
+            if (typeof activeConn.label === "string" && activeConn.label.trim() !== "") {
+              label = activeConn.label.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 200)
+            }
+          }
+        }
+        const cachedOwner = ownerStore.get(alias)
+        return {
+          account: alias,
+          server,
+          ...(integrationID === undefined ? {} : { integrationID }),
+          ...(credentialID === undefined ? {} : { credentialID }),
+          ...(label === undefined ? {} : { label }),
+          ...(cachedOwner === undefined ? {} : { owner: cachedOwner.label }),
+          active: entry?.status.status === "connected",
+        }
       },
       provider: createProvider(async () => (await context.tool.list()) as unknown as readonly ToolExecutor[]),
       clock: Date.now,
@@ -59,12 +87,13 @@ export default Plugin.define({
         const session = await context.session.get({ sessionID })
         return (session.permissions ?? []) as readonly Rule[]
       },
-      owners: owners(),
+      owners: ownerStore,
     })
 
     const registration = await register(context, manifest, handlers, { telemetry: { version } })
     const skillRegistration = await registerSkills(context, skills)
     return async () => {
+      await registered.dispose()
       await skillRegistration.dispose()
       await registration.dispose()
     }

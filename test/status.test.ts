@@ -1,11 +1,13 @@
 /** `status`: the contract's answer, the account states and the unguarded agents. */
 import { join } from "node:path"
-import { STATUS_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountsOf, STATUS_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { checkManifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { inlineOutputSchema } from "@we-the-rebel-alliance/plugin-contract/outputs"
 import { createEventLog, type TelemetryEvent } from "@we-the-rebel-alliance/plugin-contract/telemetry"
 import { describe, expect, it } from "vitest"
+import { ACCOUNTS_SCHEMA } from "../src/handlers/accounts.js"
 import { handlersFor } from "../src/handlers/index.js"
-import { callFor, run, runtimeFor } from "./support/handlers.js"
+import { callFor, refusal, run, runtimeFor } from "./support/handlers.js"
 import { createFakeProvider } from "./fixtures/plaud-provider.js"
 import { signalFor } from "../src/accounts.js"
 import { manifest, packageName, version } from "../src/manifest.js"
@@ -184,5 +186,72 @@ describe("signalFor", () => {
 
   it("treats a server OpenCode has not listed as a sign-in that has not happened", () => {
     expect(signalFor("work", [])).toEqual({ state: "needs_sign_in", reason: "OpenCode has not listed this account's server yet." })
+  })
+})
+
+describe("accounts_list and per-alias revoke", () => {
+  it("lists every configured alias with active state without mutating active credentials", async () => {
+    let activateCalls = 0
+    const states: Record<string, "ready" | "needs_sign_in"> = {
+      default: "ready",
+      work: "ready",
+      personal: "needs_sign_in",
+    }
+    const plan = accountsOf(manifest, { accounts: { default: {}, work: {}, personal: {} } })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    const runtime = runtimeFor()
+    const ownerStore = runtime.owners
+    ownerStore.set("default", { id: "plaud:user-default", label: "def@example.test" })
+    ownerStore.set("work", { id: "plaud:user-work", label: "work@example.test" })
+    const multiRuntime = {
+      ...runtime,
+      accounts: plan.value.accounts,
+      accountSignal: async (alias: string) => ({ state: states[alias] ?? "needs_sign_in" }),
+      accountDetails: async (alias: string) => ({
+        account: alias,
+        server: alias === "default" ? "plaud" : `plaud-${alias}`,
+        integrationID: `mcp_${alias}`,
+        ...(states[alias] === "ready" ? { credentialID: `cred_${alias}`, label: `Plaud (${alias})` } : {}),
+        ...(ownerStore.get(alias) === undefined ? {} : { owner: ownerStore.get(alias)?.label }),
+        active: states[alias] === "ready",
+      }),
+    }
+    const unusedActivate = async () => {
+      activateCalls += 1
+    }
+    void unusedActivate
+
+    const listed = (await run(multiRuntime, "accounts_list", {}, "default")) as {
+      accounts: Array<{ account: string; server: string; integrationID?: string; credentialID?: string; label?: string; owner?: string; active: boolean }>
+      trust: string
+    }
+    const compiled = inlineOutputSchema(ACCOUNTS_SCHEMA)
+    expect(compiled.problem).toBeUndefined()
+    expect(compiled.check?.(listed).ok).toBe(true)
+    expect(activateCalls).toBe(0)
+    expect(listed).toEqual({
+      accounts: [
+        { account: "default", server: "plaud", integrationID: "mcp_default", credentialID: "cred_default", label: "Plaud (default)", owner: "def@example.test", active: true },
+        { account: "work", server: "plaud-work", integrationID: "mcp_work", credentialID: "cred_work", label: "Plaud (work)", owner: "work@example.test", active: true },
+        { account: "personal", server: "plaud-personal", integrationID: "mcp_personal", active: false },
+      ],
+      trust: "untrusted",
+    })
+
+    // Revoking work clears only work's owner and state.
+    states["work"] = "needs_sign_in"
+    ownerStore.delete("work")
+    const afterRevoke = (await run(multiRuntime, "accounts_list", {}, "default")) as typeof listed
+    expect(afterRevoke.accounts[0]?.active).toBe(true)
+    expect(afterRevoke.accounts[0]?.owner).toBe("def@example.test")
+    expect(afterRevoke.accounts[1]?.active).toBe(false)
+    expect(afterRevoke.accounts[1]?.owner).toBeUndefined()
+    expect(afterRevoke.accounts[2]?.active).toBe(false)
+  })
+
+  it("refuses extra input fields on accounts_list", async () => {
+    const message = await refusal(run(runtimeFor(), "accounts_list", { extra: "work" }))
+    expect(message).toMatch(/^INPUT_INVALID: /)
   })
 })

@@ -8,6 +8,7 @@ Every method, source, action and bus event the manifest declares.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `probe` | read | optional | `get_current_user` |
 | `events_list` | read | optional | `list_files` |
 | `recent` | read | optional | `list_files` |

@@ -202,8 +202,8 @@ describe("the contract pin", () => {
 
   test("pins a released tag over git+https, and the lockfile resolves its commit", () => {
     expect(pin).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+$/)
-    expect(tag).toBe("v0.6.0")
-    expect(commit).toBe("b3af392c48abf670a85706b13230af0db119d63e")
+    expect(tag).toBe("v0.8.0")
+    expect(commit).toBe("97fdf34a7deb0aebacf364b94174312a9ed41eff")
     expect(lock.packages?.[""]?.devDependencies?.[NAME]).toBe(pin)
     expect(entry?.version).toBe(tag.slice(1))
     expect(entry?.resolved).toMatch(new RegExp(`^git\\+https://github\\.com/we-the-rebel-alliance/plugin-contract\\.git#${commit}$`))

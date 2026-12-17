@@ -59,8 +59,8 @@ one per alias.
 - **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
   its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
   Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.6.0`, pinned by tag and commit
-  `b3af392c48abf670a85706b13230af0db119d63e`; OpenCode's public plugin API `2.5.1`, tested `>=2.4.5 <2.6.0`; and
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.8.0`, pinned by tag and commit
+  `97fdf34a7deb0aebacf364b94174312a9ed41eff`; OpenCode's public plugin API `2.5.1`, tested `>=2.4.5 <2.6.0`; and
   Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
   `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
@@ -117,6 +117,7 @@ The same pages are published at <https://we-the-rebel-alliance.github.io/plaud-p
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `probe` | read | optional | `get_current_user` |
 | `events_list` | read | optional | `list_files` |
 | `recent` | read | optional | `list_files` |

@@ -17,12 +17,28 @@ export const RECENT = "recent"
 export interface Owners {
   get(account: string): Owner | undefined
   set(account: string, owner: Owner): void
+  delete(account: string): void
 }
 
 /** A fresh, empty record of owners: one per plugin instance. */
 export function owners(): Owners {
   const kept = new Map<string, Owner>()
-  return { get: (account) => kept.get(account), set: (account, owner) => void kept.set(account, owner) }
+  return {
+    get: (account) => kept.get(account),
+    set: (account, owner) => void kept.set(account, owner),
+    delete: (account) => void kept.delete(account),
+  }
+}
+
+/** Non-secret per-alias summary returned by `accounts_list`. */
+export interface AccountListEntry {
+  readonly account: string
+  readonly server: string
+  readonly integrationID?: string
+  readonly credentialID?: string
+  readonly label?: string
+  readonly owner?: string
+  readonly active: boolean
 }
 
 /** The export settings an export runs under. */
@@ -48,6 +64,8 @@ export interface HandlerRuntime {
   readonly accountProblems: readonly string[]
   /** One alias's state, from OpenCode's MCP server list. */
   accountSignal(alias: string): Promise<AccountSignal>
+  /** Optional non-secret connection summary for `accounts_list`, without mutating active credentials. */
+  accountDetails?(alias: string): Promise<AccountListEntry>
   readonly provider: Provider
   readonly clock: () => number
   readonly settings: ExportSettings

@@ -75,7 +75,7 @@ describe("activation and registration", () => {
     expect(data.filter((agent) => agent.id.startsWith("plaud"))).toEqual([])
   })
 
-  it("registers its six methods as tools next to the server's own tools", async () => {
+  it("registers its seven methods as tools next to the server's own tools", async () => {
     const ids = (await host.tools()).map((tool) => tool.id).filter((id) => id.startsWith("plaud"))
     expect(ids.sort()).toEqual(
       [
@@ -89,6 +89,7 @@ describe("activation and registration", () => {
         "plaud-work_get_note",
         "plaud-work_get_transcript",
         "plaud-work_list_files",
+        "plaud_accounts_list",
         "plaud_events_list",
         "plaud_export",
         "plaud_plan_export",
