@@ -138,6 +138,10 @@
         "class": "read",
         "accounts": "none"
       },
+      "accounts_list": {
+        "class": "read",
+        "accounts": "none"
+      },
       "probe": {
         "class": "read",
         "accounts": "optional",
@@ -175,19 +179,24 @@
         ]
       },
       "mcp:get_current_user": {
-        "class": "read"
+        "class": "read",
+        "accounts": "none"
       },
       "mcp:get_file": {
-        "class": "read"
+        "class": "read",
+        "accounts": "none"
       },
       "mcp:get_note": {
-        "class": "read"
+        "class": "read",
+        "accounts": "none"
       },
       "mcp:get_transcript": {
-        "class": "read"
+        "class": "read",
+        "accounts": "none"
       },
       "mcp:list_files": {
-        "class": "read"
+        "class": "read",
+        "accounts": "none"
       }
     },
     "sources": [
@@ -339,7 +348,7 @@
     "@opencode/plugin": "2.5.1",
     "@opencode/sdk": "2.5.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.0.5",

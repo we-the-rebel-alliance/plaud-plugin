@@ -26,7 +26,7 @@ describe("the package", () => {
   })
 
   it("pins the contract and OpenCode 2.5.1 as dev dependencies", () => {
-    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0")
+    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0")
     for (const name of ["@opencode/plugin", "@opencode/sdk", "@opencode/client", "@opencode/core"]) expect(pkg.devDependencies[name]).toBe("2.5.1")
   })
 
@@ -43,7 +43,7 @@ describe("the package", () => {
 describe("the methods table", () => {
   it("matches the handler table exactly, with no handler for a pass-through MCP tool", () => {
     const entries = methodEntries(manifest, handlersFor(runtimeFor()))
-    expect(entries.map((entry) => entry.name).sort()).toEqual(["events_list", "export", "plan_export", "probe", "recent", "status"])
+    expect(entries.map((entry) => entry.name).sort()).toEqual(["accounts_list", "events_list", "export", "plan_export", "probe", "recent", "status"])
     for (const name of Object.keys(manifest.methods).filter((method) => method.startsWith("mcp:"))) {
       expect(handlersFor(runtimeFor())).not.toHaveProperty(name)
     }
@@ -57,15 +57,20 @@ describe("the methods table", () => {
       "mcp:get_transcript",
       "mcp:list_files",
     ])
-    for (const method of Object.keys(manifest.methods).filter((name) => name.startsWith("mcp:"))) expect(manifest.methods[method]!.class).toBe("read")
+    for (const method of Object.keys(manifest.methods).filter((name) => name.startsWith("mcp:"))) {
+      expect(manifest.methods[method]!.class).toBe("read")
+      expect(manifest.methods[method]!.accounts).toBe("none")
+    }
   })
 
-  it("takes an account on every method that reads one, and none on status", () => {
+  it("takes an account on every method that reads one, and none on status and accounts_list", () => {
     for (const [method, item] of Object.entries(manifest.methods)) {
-      if (method === "status" || method.startsWith("mcp:")) continue
+      expect(item.accounts, `${method} declares accounts explicitly`).toBeDefined()
+      if (method === "status" || method === "accounts_list" || method.startsWith("mcp:")) continue
       expect(methodAccounts(item), method).toBe("optional")
     }
     expect(methodAccounts(manifest.methods["status"]!)).toBe("none")
+    expect(methodAccounts(manifest.methods["accounts_list"]!)).toBe("none")
   })
 
   it("plans the export through a read and commits it through a non-read", () => {

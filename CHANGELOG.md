@@ -9,6 +9,11 @@ check. No rule is loosened and no manifest method changes.
   `2.5.1` in `devDependencies`, and `capabilities.plugin.host` becomes `>=2.4.5 <2.6.0` with `tested: ["2.5.1"]`. The
   permission matcher mirrors `@opencode/core` 2.5.1, and the host tests, the pack check, the conformance fixture and
   the status assertions follow.
+- **Multi-account reconciliation & `plugin-contract` 0.8.0.** Updates the contract pin to `v0.8.0`
+  (`97fdf34a7deb0aebacf364b94174312a9ed41eff`), sets explicit `"accounts": "none"` on all five `mcp:*` pass-through
+  tools, adds `accounts_list` (`accounts: "none"`) returning every configured alias with its server, label/owner and
+  `active` state without mutating active credentials, and adds per-alias `revoke` cleanup clearing only that alias's
+  cached owner on disconnect.
 - **`plugin-contract` 0.6.0.** The pin moves from the tag `v0.5.0` to the tag `v0.6.0`, which names the commit
   `b3af392c48abf670a85706b13230af0db119d63e`, and `NOTICE` names the new version. `register(...)` receives
   `{ telemetry: { version } }`, and the recorder strips trace headers on external audio downloads. The account recorder

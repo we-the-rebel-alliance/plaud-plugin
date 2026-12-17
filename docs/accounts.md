@@ -33,7 +33,10 @@ person's email, or their name when Plaud gives no email, without a `probe` first
 out rather than failing status. The state comes from OpenCode's own MCP list: connected is `ready`, a sign-in needed is
 `needs_sign_in`, a failed or disabled server is `error` with a redacted one-line reason.
 
-The owner is kept per account for the pages, and `probe` refreshes one account's owner on demand.
+The owner is kept per account for the pages, and `probe` refreshes one account's owner on demand. `accounts_list`
+takes no account and returns every configured alias with its server, non-secret owner or label and `active` state without
+mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached owner without affecting
+other aliases.
 
 ## Pass-through tools
 
