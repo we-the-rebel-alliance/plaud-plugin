@@ -30,7 +30,7 @@ describe("status", () => {
     expect(status).toEqual({
       name: "plaud",
       version,
-      host: { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] },
+      host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] },
       state: "ready",
       accounts: [
         { alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "Ana" } },
