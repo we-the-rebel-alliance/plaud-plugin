@@ -72,7 +72,7 @@ scripts/                  build.mjs, clean.mjs, the fixture recorder and brand-g
 7. **No secrets anywhere:** code, fixtures, docs, logs or status. A signed audio link is a credential.
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code.
 9. **One provider endpoint and one set of tool names**, in `src/provider/client.ts`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.5.1). `@opencode/core` appears in a test only, to prove the
+10. **Public OpenCode API only** (`@opencode/plugin` 2.6.4). `@opencode/core` appears in a test only, to prove the
     export's matcher against the host's own.
 
 ## The export
@@ -90,7 +90,7 @@ scripts/                  build.mjs, clean.mjs, the fixture recorder and brand-g
 - `test/*.test.ts` drive the handlers, the provider mapping, the settings, the matcher and the recorded fixture.
 - `test/fixture.test.ts` replays `fixtures/conformance.json` through the handlers, so a changed answer fails the test
   instead of drifting from the recording. `npm run fixtures` rebuilds it.
-- `test/host/*` load the built plugin in the real embedded OpenCode 2.5.1 host on a loopback fake Plaud: doors, access
+- `test/host/*` load the built plugin in the real embedded OpenCode 2.6.4 host on a loopback fake Plaud: doors, access
   levels, Code Mode, the export's approvals and the `external_directory` gate.
 - `test/pack.test.ts` installs the packed tarball alone and loads it with stock OpenCode.
 

@@ -3,7 +3,7 @@ name: ci
 # One called workflow, one required check. `plugin` calls the org's reusable plugin CI at `master`: `check` runs lint,
 # typecheck, the committed bundle, the tests, `plugin-kit check` and the generated docs check, `docs` builds the site
 # with `mkdocs build --strict`, `actionlint` lints these workflows, and `install` proves the pushed commit installs in
-# OpenCode 2.5.1. A called workflow reports its checks as `plugin / check`, `plugin / docs` and
+# OpenCode 2.6.4. A called workflow reports its checks as `plugin / check`, `plugin / docs` and
 # so on, so the org ruleset's required check, `ci`, is this file's own top-level `ci`: it runs even when `plugin` failed
 # or was cancelled, and fails unless every job it needs succeeded, so a skipped job can never pass the required check.
 #
@@ -37,7 +37,7 @@ jobs:
     with:
       runner: boxd-public
       install: true
-      opencode-version: "2.5.1"
+      opencode-version: "2.6.4"
 
   docs:
     name: docs

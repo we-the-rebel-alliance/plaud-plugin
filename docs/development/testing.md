@@ -6,7 +6,7 @@ The suite has three projects. `npm test` runs all of them, and `npm run check` r
 |---|---|---|
 | `npm test` | all three | every project below, in one run |
 | `npm run test:unit` | `unit` | the handlers, the provider mapping, the settings, the export matcher and the recorded fixture |
-| `npm run test:host` | `host` | the built plugin loads in the embedded OpenCode 2.5.1 host and behaves |
+| `npm run test:host` | `host` | the built plugin loads in the embedded OpenCode 2.6.4 host and behaves |
 | `npm run test:pack` | `pack` | the packed tarball installs alone and loads under stock OpenCode |
 
 A single file runs the same way: `npx vitest run --project unit test/export.test.ts`.
@@ -31,7 +31,7 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
 
 ## The host suite
 
-`test/host/` boots a real embedded OpenCode 2.5.1 host on a loopback fake Plaud and loads the built plugin in it. It
+`test/host/` boots a real embedded OpenCode 2.6.4 host on a loopback fake Plaud and loads the built plugin in it. It
 covers the tool list and the one namespace, the three doors, the access levels, Code Mode, the export's approvals and
 the `external_directory` gate, the skills and the pass-through tools. It reads `dist/`, so run `npm run bundle` first,
 as `npm run check` does.

@@ -1,12 +1,12 @@
 # Installation
 
-You need OpenCode `>=2.4.5 <2.6.0`, the plugin's tested range. Nothing else: the plugin has no runtime dependency, and
+You need OpenCode `>=2.5.1 <2.7.0`, the plugin's tested range. Nothing else: the plugin has no runtime dependency, and
 the built entry is committed, so the install needs no build step.
 
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.6
 ```
 
 The tag is the release you install. `v0.0.5` is the latest release.
@@ -29,7 +29,7 @@ One alias per Plaud account, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.5",
+      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.6",
       "options": {
         "accounts": {
           "default": {},

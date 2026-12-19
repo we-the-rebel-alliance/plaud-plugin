@@ -7,14 +7,14 @@ release pins the reviewed commit.
 ## The organisation's reusable workflow
 
 `.github/workflows/ci.yml` calls `reusable-plugin-ci.yml` from `we-the-rebel-alliance/.github` at `master`, with
-`opencode-version: "2.5.1"`. It runs on a pull request, on a push to `master` and in the merge queue, so every plugin
+`opencode-version: "2.6.4"`. It runs on a pull request, on a push to `master` and in the merge queue, so every plugin
 repository runs one CI.
 
 The called workflow's jobs report their checks as `plugin / <job>`: `check` runs `npm run lint`, the typecheck, the
 committed-`dist/` freshness check, `npm test` (the unit, host and pack projects), `plugin-kit check` and
 `plugin-kit docs --check`; `docs` runs `mkdocs build --strict` with the pinned requirements in `docs/requirements.txt`;
 `actionlint` lints the workflows with the organisation's runner labels; and `install` installs the pushed commit in
-OpenCode 2.5.1 as a smoke test.
+OpenCode 2.6.4 as a smoke test.
 
 ## The repository's own jobs
 

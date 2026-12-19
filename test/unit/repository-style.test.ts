@@ -99,7 +99,7 @@ describe("the README", () => {
   })
 
   test("installs a release, never a branch", () => {
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.5")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.6")
     expect(readme).not.toContain("plaud-plugin#master")
   })
 })
@@ -202,8 +202,8 @@ describe("the contract pin", () => {
 
   test("pins a released tag over git+https, and the lockfile resolves its commit", () => {
     expect(pin).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+$/)
-    expect(tag).toBe("v0.8.0")
-    expect(commit).toBe("97fdf34a7deb0aebacf364b94174312a9ed41eff")
+    expect(tag).toBe("v0.9.0")
+    expect(commit).toBe("d4a0d0db5b48e06d883555ab9fb39ba94e6c692a")
     expect(lock.packages?.[""]?.devDependencies?.[NAME]).toBe(pin)
     expect(entry?.version).toBe(tag.slice(1))
     expect(entry?.resolved).toMatch(new RegExp(`^git\\+https://github\\.com/we-the-rebel-alliance/plugin-contract\\.git#${commit}$`))
@@ -224,8 +224,8 @@ describe("the contract pin", () => {
       readonly version: string
       readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
     }
-    expect(pkg.version).toBe("0.0.5")
-    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+    expect(pkg.version).toBe("0.0.6")
+    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
   })
 })
 
@@ -239,7 +239,7 @@ describe("CI", () => {
 
   test("calls the org's plugin CI on boxd-public, on a pull request, master and the merge queue", () => {
     expect(jobs["plugin"]?.uses).toBe(reusable("reusable-plugin-ci.yml"))
-    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
+    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
     expect(jobs["plugin"]?.steps).toBeUndefined()
     expect(Object.keys(workflow.on ?? {}).sort()).toEqual(["merge_group", "pull_request", "push"])
     expect(workflow.concurrency?.["group"]).toBe("ci-${{ github.workflow }}-${{ github.ref }}")

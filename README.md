@@ -59,8 +59,8 @@ one per alias.
 - **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
   its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
   Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.8.0`, pinned by tag and commit
-  `97fdf34a7deb0aebacf364b94174312a9ed41eff`; OpenCode's public plugin API `2.5.1`, tested `>=2.4.5 <2.6.0`; and
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.9.0`, pinned by tag and commit
+  `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`; OpenCode's public plugin API `2.6.4`, tested `>=2.5.1 <2.7.0`; and
   Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
   `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
@@ -85,7 +85,7 @@ one per alias.
 
 ```sh
 # Install the plugin at the release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.6
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."
@@ -93,7 +93,7 @@ opencode
 ```
 
 The export lands in `~/Plaud/transcript/` unless [`exportRoots`](docs/configuration.md) says otherwise. OpenCode
-`>=2.4.5 <2.6.0` is the tested range; another release is refused with `HOST_UNTESTED` unless `allowUntestedHost` is
+`>=2.5.1 <2.7.0` is the tested range; another release is refused with `HOST_UNTESTED` unless `allowUntestedHost` is
 set.
 
 ## Documentation

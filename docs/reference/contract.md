@@ -36,11 +36,11 @@ The release line is `vX.Y.Z`, and a consumer installs it by tag, never from `mas
 
 **Consumes:** plugin-contract at its pinned version, OpenCode's public plugin API, and Plaud's hosted MCP server.
 
-- `@we-the-rebel-alliance/plugin-contract` at `v0.8.0`. `package.json` pins the tag; `package-lock.json` pins commit
-  `97fdf34a7deb0aebacf364b94174312a9ed41eff`. Its runtime modules are inlined into `dist/index.js`, and its licence is
+- `@we-the-rebel-alliance/plugin-contract` at `v0.9.0`. `package.json` pins the tag; `package-lock.json` pins commit
+  `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`. Its runtime modules are inlined into `dist/index.js`, and its licence is
   in `NOTICE`.
-- OpenCode's public plugin API at `2.5.1`, through the `@opencode/*` packages. The plugin starts only on
-  `>=2.4.5 <2.6.0` unless `allowUntestedHost` is set.
+- OpenCode's public plugin API at `2.6.4`, through the `@opencode/*` packages. The plugin starts only on
+  `>=2.5.1 <2.7.0` unless `allowUntestedHost` is set.
 - Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`. Plaud owns the server, its five tools and their payloads,
   and OpenCode holds each account's sign-in through `/mcps`. This repository pins the endpoint, not a vendor version.
 
