@@ -6,7 +6,7 @@ the built entry is committed, so the install needs no build step.
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.6
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.7
 ```
 
 The tag is the release you install. `v0.0.5` is the latest release.
@@ -29,7 +29,7 @@ One alias per Plaud account, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.6",
+      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.7",
       "options": {
         "accounts": {
           "default": {},
