@@ -9,12 +9,18 @@
     "node": ">=24"
   },
   "exports": {
-    "./server": "./dist/index.js"
+    "./server": "./dist/index.js",
+    "./package.json": "./package.json",
+    "./presentation.v1.json": "./presentation.v1.json",
+    "./icon.svg": "./assets/icon.svg",
+    "./icon-128.png": "./assets/icon-128.png",
+    "./icon-256.png": "./assets/icon-256.png"
   },
   "files": [
     "dist",
     "skills",
     "assets",
+    "presentation.v1.json",
     "README.md",
     "LICENSE",
     "NOTICE"
@@ -332,7 +338,7 @@
     "clean": "node scripts/clean.mjs",
     "lint": "biome check .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json",
-    "test": "vitest run",
+    "test": "node scripts/check-presentation.mjs && vitest run",
     "test:unit": "vitest run --project unit",
     "test:host": "vitest run --project host",
     "test:pack": "vitest run --project pack",
@@ -349,7 +355,7 @@
     "@opencode/plugin": "2.6.4",
     "@opencode/sdk": "2.6.4",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.0.5",
