@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "provider": {
+    "id": "plaud",
+    "label": "Plaud"
+  },
+  "artwork": [
+    {
+      "iconIndex": 0,
+      "purpose": "provider",
+      "background": "either"
+    },
+    {
+      "iconIndex": 1,
+      "purpose": "provider",
+      "background": "either",
+      "size": 128
+    },
+    {
+      "iconIndex": 2,
+      "purpose": "provider",
+      "background": "either",
+      "size": 256
+    }
+  ],
+  "connection": {
+    "accountLabel": "Plaud account",
+    "instructions": "Sign in with the Plaud account that holds your recordings. Review the requested access to audio, transcripts and notes."
+  }
+}

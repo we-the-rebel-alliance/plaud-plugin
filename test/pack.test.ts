@@ -52,7 +52,7 @@ describe("the tarball", () => {
       .split("\n")
       .map((line) => line.replace(/^package\//, ""))
       .filter((line) => line !== "" && !line.endsWith("/"))
-    expect(files).toEqual(expect.arrayContaining(["package.json", "dist/index.js", "README.md", "LICENSE", "NOTICE", "assets/icon.svg"]))
+    expect(files).toEqual(expect.arrayContaining(["package.json", "presentation.v1.json", "dist/index.js", "README.md", "LICENSE", "NOTICE", "assets/icon.svg"]))
     for (const skill of SKILLS) expect(files).toContain(`skills/${skill}/SKILL.md`)
     expect(files.filter((file) => /^(src|test|docs|scripts|node_modules)\//.test(file))).toEqual([])
   })

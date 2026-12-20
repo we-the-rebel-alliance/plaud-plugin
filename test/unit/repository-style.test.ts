@@ -202,8 +202,8 @@ describe("the contract pin", () => {
 
   test("pins a released tag over git+https, and the lockfile resolves its commit", () => {
     expect(pin).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+$/)
-    expect(tag).toBe("v0.9.0")
-    expect(commit).toBe("d4a0d0db5b48e06d883555ab9fb39ba94e6c692a")
+    expect(tag).toBe("v0.10.0")
+    expect(commit).toBe("2b82d278d07186852382fba26b51f974f3529466")
     expect(lock.packages?.[""]?.devDependencies?.[NAME]).toBe(pin)
     expect(entry?.version).toBe(tag.slice(1))
     expect(entry?.resolved).toMatch(new RegExp(`^git\\+https://github\\.com/we-the-rebel-alliance/plugin-contract\\.git#${commit}$`))
@@ -253,7 +253,7 @@ describe("CI", () => {
     expect(exists("biome.json")).toBe(true)
     // The reusable `check` runs `npm test` once and nothing else for the tests, so `npm test` runs every project,
     // including the host and pack suites, rather than the unit project alone.
-    expect(pkg.scripts?.test).toBe("vitest run")
+    expect(pkg.scripts?.test).toBe("node scripts/check-presentation.mjs && vitest run")
     const config = read("vitest.config.ts")
     for (const project of ["unit", "host", "pack"]) expect(config, `vitest.config.ts declares ${project}`).toContain(`name: "${project}"`)
     expect(pkg.scripts?.typecheck).toBeDefined()
