@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Upgrade `@we-the-rebel-alliance/plugin-contract` from `v0.10.0` to `v0.0.0-beta`, at commit
+  `06404083bb6a9f201e05c95410afefcbee0ca570`, and rebuild `dist/index.js` and `NOTICE` from it.
+- Widen the contract pin assertion to accept a prerelease tag, and name the new tag and commit in `README.md`,
+  `docs/reference/contract.md` and `CONTRIBUTING.md`.
+
 ## 0.0.7 (2026-12-20)
 
 - Export `presentation.v1.json` and the SVG and PNG icons for neutral and branded hosts.
