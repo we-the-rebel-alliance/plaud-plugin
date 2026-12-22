@@ -59,8 +59,8 @@ one per alias.
 - **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
   its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
   Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.10.0`, pinned by tag and commit
-  `2b82d278d07186852382fba26b51f974f3529466`; OpenCode's public plugin API `2.6.4`, tested `>=2.5.1 <2.7.0`; and
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.0.0-beta`, pinned by tag and commit
+  `06404083bb6a9f201e05c95410afefcbee0ca570`; OpenCode's public plugin API `2.6.4`, tested `>=2.5.1 <2.7.0`; and
   Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
   `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
@@ -69,7 +69,7 @@ one per alias.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.10.0/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
