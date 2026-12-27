@@ -14,7 +14,7 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
 describe("the package", () => {
   it("is the org's plugin package at 0.0.0-beta, with no runtime or peer dependency", () => {
     expect(packageName).toBe("@we-the-rebel-alliance/plaud-plugin")
-    expect(version).toBe("0.0.0-beta.1")
+    expect(version).toBe("0.0.0-beta.2")
     expect(pkg).not.toHaveProperty("dependencies")
     expect(pkg).not.toHaveProperty("peerDependencies")
     // The org publishes no package to npm (decision 0034): the Release is the publication.
@@ -28,7 +28,7 @@ describe("the package", () => {
   })
 
   it("pins the contract and OpenCode 2.6.7 as dev dependencies", () => {
-    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.2")
+    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3")
     for (const name of ["@opencode/plugin", "@opencode/sdk", "@opencode/client", "@opencode/core"]) expect(pkg.devDependencies[name]).toBe("2.6.7")
   })
 

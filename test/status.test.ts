@@ -104,7 +104,7 @@ describe("status", () => {
     const status = (await run(runtime, "status", {})) as Status
     expect(status.state).toBe("needs_sign_in")
     expect(status.accounts[1]).toEqual({ alias: "personal", state: "needs_sign_in", reason: "Sign in to this account's server in OpenCode." })
-    expect(status.nextStep).toMatch(/^Sign in to the account that needs it/)
+    expect(status.nextStep).toBe("Open /mcps, choose plaud-personal and sign in, or run: opencode mcp auth plaud-personal")
   })
 
   it("is an error when setup recorded a problem, with the redacted line as the next step", async () => {
