@@ -4,6 +4,7 @@
  */
 import { homedir } from "node:os"
 import { isAbsolute, resolve } from "node:path"
+import { oauthClientOptions, type OAuthClientOptions } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { onThisMachine } from "./export/files.js"
 import { MCP_URL } from "./provider/client.js"
@@ -22,6 +23,8 @@ interface Settings {
   /** The aliases the options declare, in their order. Empty: one `default` account. */
   readonly accounts: Readonly<Record<string, unknown>>
   readonly allowUntestedHost: boolean
+  /** Optional OAuth client configuration (CIMD or DCR redirect); never holds a secret or fixed callback port. */
+  readonly oauth?: OAuthClientOptions | undefined
   /** The one Plaud MCP endpoint every account's server uses. */
   readonly url: string
   /** The folders an export may write in, absolute, expanded and de-duplicated; the first holds defaults. */
@@ -35,7 +38,7 @@ function secureUrl(url: URL): boolean {
   return url.protocol === "https:" || (url.protocol === "http:" && onThisMachine(url))
 }
 
-const KEYS = ["access", "accounts", "allowUntestedHost", "url", "exportRoots", "maxAudioBytes", "exportTimeoutMs"] as const
+const KEYS = ["access", "accounts", "allowUntestedHost", "oauth", "url", "exportRoots", "maxAudioBytes", "exportTimeoutMs"] as const
 
 function invalid(what: string, next: string): never {
   throw new SourceError({ code: "OPTIONS_INVALID", what, next })
@@ -54,6 +57,8 @@ export function loadSettings(raw: unknown): Settings {
   if (typeof accounts !== "object" || accounts === null || Array.isArray(accounts)) problems.push("accounts must be a map of alias to profile")
   const allowUntestedHost = options["allowUntestedHost"] ?? false
   if (typeof allowUntestedHost !== "boolean") problems.push("allowUntestedHost must be true or false")
+  const oauthChecked = oauthClientOptions(options)
+  if (!oauthChecked.ok) problems.push(...oauthChecked.problems)
   const url = options["url"] ?? MCP_URL
   if (typeof url !== "string") problems.push("url must be a string")
   else {
@@ -90,6 +95,7 @@ export function loadSettings(raw: unknown): Settings {
     access: access as Access,
     accounts: accounts as Readonly<Record<string, unknown>>,
     allowUntestedHost: allowUntestedHost as boolean,
+    ...(oauthChecked.ok && oauthChecked.value !== undefined ? { oauth: oauthChecked.value } : {}),
     url: url as string,
     exportRoots: [...new Set(expanded)],
     maxAudioBytes: maxAudioBytes as number,

@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { manifest, packageName } from "../src/manifest.js"
+import { TOOLS, type Provider } from "../src/provider/client.js"
 import { refusal, run, runtimeFor } from "../test/support/handlers.js"
 
 // `status` appends account telemetry to the contract's local log. Keep this recording out of the developer's own log.
@@ -23,11 +24,34 @@ const events = (input: Record<string, unknown>, account: string) => run(runtime,
 const probeWork = await run(runtime, "probe", { source: "recordings" }, "work")
 await run(runtime, "probe", { source: "recordings" }, "personal")
 
-const workPage = (await events({ source: "recordings", since }, "work")) as { cursor: string }
-const personalPage = await events({ source: "recordings", since }, "personal")
+const workPage = (await events({ source: "recordings", since }, "work")) as {
+  cursor: string
+  owner: { id: string }
+  events: readonly { external_id: string }[]
+}
+const personalPage = (await events({ source: "recordings", since }, "personal")) as {
+  owner: { id: string }
+  events: readonly { external_id: string }[]
+}
 const emptyPage = await events({ source: "recordings", since: "2026-11-20T00:00:00.000Z" }, "work")
 const cursorRefusal = await refusal(events({ source: "recordings", account: "personal", cursor: workPage.cursor }, "personal"))
 const sourceRefusal = await refusal(events({ source: "other" }, "work"))
+
+// Prove owner swap refuses the old cursor when a different Plaud user signs in under the same alias.
+const swappedProvider: Provider = {
+  async read(account, tool, args, call) {
+    if (account === "work" && tool === TOOLS.user) return { id: "user-swap", name: "Swap User" }
+    return runtime.provider.read(account, tool, args, call)
+  },
+}
+const swappedRuntime = { ...runtime, provider: swappedProvider }
+const ownerSwapRefusal = await refusal(run(swappedRuntime, "events_list", { source: "recordings", cursor: workPage.cursor }, "work"))
+if (!ownerSwapRefusal.startsWith("CURSOR_INVALID:")) {
+  throw new Error(`expected CURSOR_INVALID on owner swap, got: ${ownerSwapRefusal}`)
+}
+const workIds = new Set(workPage.events.map((event) => event.external_id))
+const isolated = workPage.owner.id !== personalPage.owner.id && personalPage.events.every((event) => !workIds.has(event.external_id))
+if (!isolated) throw new Error("expected work and personal pages to remain isolated")
 
 const recentWork = await run(runtime, "recent", { limit: 3 }, "work")
 const status = await run(runtime, "status", {})
@@ -43,6 +67,19 @@ const fixture = {
     required: { method: "plan_export", code: "ACCOUNT_REQUIRED" },
     unknown: { method: "plan_export", account: "nobodyhere", code: "ACCOUNT_UNKNOWN" },
     cursors: [{ method: "events_list", account: "work", other: "personal", code: "CURSOR_INVALID" }],
+    ownerSwap: {
+      method: "events_list",
+      account: "work",
+      previousOwner: workPage.owner.id,
+      nextOwner: "plaud:user-swap",
+      code: "CURSOR_INVALID",
+    },
+    isolation: {
+      method: "events_list",
+      first: "work",
+      second: "personal",
+      isolated: true,
+    },
   },
   sources: {
     "plaud.recordings": {

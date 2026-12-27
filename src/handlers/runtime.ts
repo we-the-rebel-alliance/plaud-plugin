@@ -1,5 +1,14 @@
 /** What every handler may read: setup's values, the provider, the clock, and the accounts' owners. */
-import type { AccountProfile, AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import type {
+  AccountProfile,
+  AccountSignal,
+  AccountStatus,
+  DynamicAccountAddInput,
+  DynamicAccountAddOutput,
+  DynamicAccountRemoveInput,
+  DynamicAccountRemoveOutput,
+  DynamicAccountResult,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { ExportLocation } from "../export/gate.js"
 import type { Provider } from "../provider/client.js"
@@ -66,6 +75,12 @@ interface ExportSettings {
   readonly exportTimeoutMs: number
 }
 
+/** The live dynamic-account controls exposed to `accounts_add` and `accounts_remove`. */
+interface DynamicAccountControls {
+  add(input?: DynamicAccountAddInput): Promise<DynamicAccountResult<DynamicAccountAddOutput>>
+  remove(input: DynamicAccountRemoveInput): Promise<DynamicAccountResult<DynamicAccountRemoveOutput>>
+}
+
 /** The plugin state the handlers may read, built once in `setup`. */
 export interface HandlerRuntime {
   /** The installed package name, which a page states. */
@@ -78,6 +93,12 @@ export interface HandlerRuntime {
   readonly hostVersion: string
   /** The accounts the options declare, in their order. */
   readonly accounts: readonly AccountProfile[]
+  /** Live reader returning static and dynamic account profiles when dynamic accounts are active. */
+  readonly getAccounts?: (() => readonly AccountProfile[]) | undefined
+  /** Optional runtime controls for adding and removing dynamic accounts. */
+  readonly dynamicAccounts?: DynamicAccountControls | undefined
+  /** Optional hook notified with fresh statuses so the quiet skill surface updates immediately. */
+  onStatusUpdate?(statuses: readonly AccountStatus[]): void | Promise<void>
   /** What registering the accounts could not do, for `status`. */
   readonly accountProblems: readonly string[]
   /** One alias's state, from OpenCode's MCP server list. */
@@ -94,4 +115,9 @@ export interface HandlerRuntime {
   readonly owners: Owners
   /** Each alias's revision, bumped when its sign-in or verified owner changes. */
   readonly revisions: AliasRevisions
+}
+
+/** The current active account profiles: live dynamic list when wired, else the static startup list. */
+export function currentAccounts(runtime: HandlerRuntime): readonly AccountProfile[] {
+  return runtime.getAccounts === undefined ? runtime.accounts : runtime.getAccounts()
 }

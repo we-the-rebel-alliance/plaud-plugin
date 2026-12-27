@@ -14,7 +14,7 @@ import { TOOLS } from "../provider/client.js"
 import { ownerOf } from "../provider/owner.js"
 import { rememberOwner } from "./account-binding.js"
 import { EMPTY } from "./shared.js"
-import type { HandlerRuntime } from "./runtime.js"
+import { currentAccounts, type HandlerRuntime } from "./runtime.js"
 
 /** `status`: name, version, host, state, one entry per alias with its signed-in owner, unguarded agents and a next step. */
 export function statusHandler(runtime: HandlerRuntime): MethodHandler {
@@ -27,13 +27,15 @@ export function statusHandler(runtime: HandlerRuntime): MethodHandler {
     input: EMPTY,
     output: STATUS_SCHEMA,
     async run(_input, call) {
+      const accounts = currentAccounts(runtime)
       const signals: Record<string, AccountSignal> = {}
-      for (const account of runtime.accounts) {
+      for (const account of accounts) {
         const signal = await runtime.accountSignal(account.alias)
         const owner = await ownerFor(runtime, account.alias, signal, call)
         signals[account.alias] = { ...signal, ...(owner === undefined ? {} : { owner }) }
       }
-      const statuses = accountStatuses(runtime.accounts, signals)
+      const statuses = accountStatuses(accounts, signals)
+      await runtime.onStatusUpdate?.(statuses)
       accountEvents.record(statuses, {
         traceparent: call.traceparent,
         ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),

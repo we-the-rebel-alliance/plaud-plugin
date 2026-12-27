@@ -44,6 +44,25 @@ describe("loadSettings", () => {
     expect(refusal({ url: withLogin })).toMatch(/^OPTIONS_INVALID: .* user name or password/)
   })
 
+  it("accepts options.oauth with redirectUri (DCR) and optional clientId (CIMD)", () => {
+    expect(loadSettings({ oauth: { redirectUri: "https://app.example.test/connected" } }).oauth).toEqual({
+      redirectUri: "https://app.example.test/connected",
+    })
+    expect(
+      loadSettings({ oauth: { clientId: "https://app.example.test/oauth/client.json", redirectUri: "https://app.example.test/connected" } }).oauth,
+    ).toEqual({
+      clientId: "https://app.example.test/oauth/client.json",
+      redirectUri: "https://app.example.test/connected",
+    })
+  })
+
+  it("refuses options.oauth with secrets, explicit ports, or non-https redirectUri", () => {
+    expect(refusal({ oauth: { redirectUri: "https://app.example.test/connected", clientSecret: "secret" } })).toContain("client secrets are not supported")
+    expect(refusal({ oauth: { redirectUri: "https://app.example.test/connected", client_secret: "secret" } })).toContain("client secrets are not supported")
+    expect(refusal({ oauth: { redirectUri: "https://app.example.test:8443/connected" } })).toContain("explicit port")
+    expect(refusal({ oauth: { redirectUri: "http://app.example.test/connected" } })).toContain("https://")
+  })
+
   it.each([
     [{ access: "sometimes" }, "access must be all, ask-changes or read-only"],
     [{ accounts: [] }, "accounts must be a map of alias to profile"],

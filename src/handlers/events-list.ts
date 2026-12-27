@@ -12,8 +12,9 @@
  * `gap: { reason: "window-truncated", since }` once, so the consumer can re-read from there rather than assume it was
  * verified.
  *
- * `list_files` reads recordings; when no owner is kept yet in this process, a page first reads `get_current_user` to
- * name its owner. A recording whose title holds a secret is refused for good, and the cursor moves past it.
+ * `list_files` reads recordings; when no owner is kept yet in this process or when reading from a cursor, a page first
+ * reads `get_current_user` to verify its owner. A recording whose title holds a secret is refused for good, and the
+ * cursor moves past it.
  */
 import { createHash } from "node:crypto"
 import { decodeBoundCursor, encodeBoundCursor, MAX_CURSOR_LENGTH } from "@we-the-rebel-alliance/plugin-contract/cursor"
@@ -28,7 +29,6 @@ import {
   startTime,
   type EventsListRequest,
   type EventsListResult,
-  type EventsOwner,
   type RefusedEvent,
   type SourceEvent,
 } from "@we-the-rebel-alliance/plugin-contract/events"
@@ -36,7 +36,7 @@ import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/regis
 import { TOOLS, type ToolName } from "../provider/client.js"
 import { ownerOf } from "../provider/owner.js"
 import { recordingList, type RecordingMeta } from "../provider/recordings.js"
-import { rememberOwner } from "./account-binding.js"
+import { rememberOwner, subjectDigest } from "./account-binding.js"
 import { formatDuration, OBJECT, refuseInput, refuseSource } from "./shared.js"
 import { RECORDINGS, type HandlerRuntime } from "./runtime.js"
 
@@ -192,7 +192,7 @@ interface Lookback {
 const seenDigest = (id: string) => createHash("sha256").update(id).digest("base64url").slice(0, 4)
 const DIGESTS = /^(?:[A-Za-z0-9_-]{4})*$/
 const safe = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value)
-const OWNER_ID = /^[a-z][a-z0-9+.-]*:\S+$/
+const OWNER_DIGEST = /^[0-9a-f]{64}$/
 
 function refuseCursor(account: string): never {
   throw new SourceError({
@@ -202,15 +202,15 @@ function refuseCursor(account: string): never {
   })
 }
 
-/** The cursor's position, owner and lookback, when this source issued it for this account. */
-function recordingsKey(cursor: string, account: string): { key: Key; owner: EventsOwner; lookback: Lookback } {
+/** The cursor's position, owner digest and lookback, when this source issued it for this account. */
+function recordingsKey(cursor: string, account: string): { key: Key; ownerDigest: string; lookback: Lookback } {
   const decoded = decodeBoundCursor(binding(account), cursor)
   if (!decoded.ok) refuseCursor(account)
-  const { a, o, l, t, i, f, c, n, k, g } = decoded.state
-  if (a !== account || typeof o !== "string" || !OWNER_ID.test(o) || typeof l !== "string" || l === "" || !safe(t) || typeof i !== "string") refuseCursor(account)
+  const { a, o, t, i, f, c, n, k, g } = decoded.state
+  if (a !== account || typeof o !== "string" || !OWNER_DIGEST.test(o) || !safe(t) || typeof i !== "string") refuseCursor(account)
   if (!safe(f) || !safe(c) || !safe(n) || typeof k !== "string" || !DIGESTS.test(k) || f > c || c > t + 1) refuseCursor(account)
   if (g !== 0 && g !== 1) refuseCursor(account)
-  return { key: { t, i }, owner: { id: o, label: l }, lookback: { floor: f, covered: c, read: n === 0 ? undefined : n, seen: new Set(k.match(/.{4}/g) ?? []), gapReported: g === 1 } }
+  return { key: { t, i }, ownerDigest: o, lookback: { floor: f, covered: c, read: n === 0 ? undefined : n, seen: new Set(k.match(/.{4}/g) ?? []), gapReported: g === 1 } }
 }
 
 /**
@@ -218,14 +218,13 @@ function recordingsKey(cursor: string, account: string): { key: Key; owner: Even
  * contract's cursor length, the oldest go and `covered` moves past them, never past `limit` (a recording found in the
  * lookback and not yet listed).
  */
-function recordingsCursor(account: string, owner: EventsOwner, position: Key, lookback: Lookback, listed: readonly { digest: string; time: number }[], limit: number): string {
+function recordingsCursor(account: string, ownerDigest: string, position: Key, lookback: Lookback, listed: readonly { digest: string; time: number }[], limit: number): string {
   let covered = lookback.covered
   let from = 0
   for (;;) {
     const state = {
       a: account,
-      o: owner.id,
-      l: owner.label,
+      o: ownerDigest,
       t: position.t,
       i: position.i,
       f: lookback.floor,
@@ -251,12 +250,16 @@ function recordingsCursor(account: string, owner: EventsOwner, position: Key, lo
   }
 }
 
-/** The declared source's page. It uses the owner the account's last probe or status read, or reads get_current_user when none is kept. */
+/**
+ * The declared source's page. It reads `get_current_user` when no owner is kept yet and on every cursor read, so a
+ * sign-in swap behind a lagging event stream never stamps recordings with a stale owner.
+ */
 async function recordingsPage(read: Read, request: EventsListRequest, account: string, runtime: HandlerRuntime, now: number): Promise<EventsListResult> {
-  // The owner is only ever the one read from Plaud in this process: a cursor's owner is no signature,
-  // and after a restart the account may be signed in to another user.
-  let owner = runtime.owners.get(account)
-  if (owner === undefined) {
+  // The owner is only ever the one read from Plaud in this process: a cursor's owner digest is no signature,
+  // and after a restart or a sign-in swap the account may be signed in to another user.
+  const cached = runtime.owners.get(account)
+  let owner = cached
+  if (owner === undefined || request.cursor !== undefined) {
     const before = runtime.revisions.get(account)
     const probed = ownerOf(await read(TOOLS.user, {}))
     if (runtime.revisions.get(account) !== before) {
@@ -274,21 +277,26 @@ async function recordingsPage(read: Read, request: EventsListRequest, account: s
       })
     }
     const existing = runtime.owners.get(account)
-    if (existing !== undefined && existing.id !== probed.id) {
+    if (cached === undefined ? existing !== undefined && existing.id !== probed.id : existing === undefined || (existing.id !== cached.id && existing.id !== probed.id)) {
       throw new SourceError({
         code: "UNAVAILABLE",
         what: `the Plaud account "${account}" changed while its sign-in was being verified`,
         next: "Retry once the sign-in is stable.",
       })
     }
-    if (existing === undefined) rememberOwner(runtime, account, probed)
-    owner = existing ?? probed
+    if (existing === undefined || existing.id !== probed.id) {
+      rememberOwner(runtime, account, probed)
+      owner = probed
+    } else {
+      owner = existing
+    }
   }
+  const ownerDigest = subjectDigest(owner.id)
   let after: Key = { t: startTime(request, now), i: "" }
   let lookback: Lookback = { floor: after.t, covered: after.t, read: undefined, seen: new Set(), gapReported: false }
   if (request.cursor !== undefined) {
     const decoded = recordingsKey(request.cursor, account)
-    if (decoded.owner.id !== owner.id) {
+    if (decoded.ownerDigest !== ownerDigest) {
       throw new SourceError({
         code: "CURSOR_INVALID",
         what: `the cursor was issued for another user than the one the Plaud account "${account}" is signed in as now`,
@@ -364,7 +372,7 @@ async function recordingsPage(read: Read, request: EventsListRequest, account: s
     })
     .sort((a, b) => a.time - b.time)
   const waiting = late.slice(taken.length)[0]?.time ?? Number.POSITIVE_INFINITY
-  const cursor = recordingsCursor(account, owner, position, { floor: lookback.floor, covered, read: now, seen: lookback.seen, gapReported }, remembered, waiting)
+  const cursor = recordingsCursor(account, ownerDigest, position, { floor: lookback.floor, covered, read: now, seen: lookback.seen, gapReported }, remembered, waiting)
   return eventsListResult({ source: RECORDINGS, account, owner }, page, cursor, more, {
     plugin: runtime.packageName,
     asOf: new Date(now).toISOString(),

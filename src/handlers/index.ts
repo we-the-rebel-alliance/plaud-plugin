@@ -5,7 +5,7 @@
  * permission assertions and the answer checks. The provider is the only layer that talks to Plaud.
  */
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
-import { accountsHandler } from "./accounts.js"
+import { accountsAddHandler, accountsHandler, accountsRemoveHandler } from "./accounts.js"
 import { eventsListHandler } from "./events-list.js"
 import { exportHandler } from "./export.js"
 import { planExportHandler } from "./plan-export.js"
@@ -22,6 +22,8 @@ export function handlersFor(runtime: HandlerRuntime): HandlerTable {
   return {
     status: statusHandler(runtime),
     accounts_list: accountsHandler(runtime),
+    accounts_add: accountsAddHandler(runtime),
+    accounts_remove: accountsRemoveHandler(runtime),
     probe: probeHandler(runtime),
     events_list: eventsListHandler(runtime),
     recent: recentHandler(runtime),

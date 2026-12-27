@@ -29,6 +29,19 @@ interface Fixture {
     readonly required: { readonly method: string; readonly code: string }
     readonly unknown: { readonly method: string; readonly account: string; readonly code: string }
     readonly cursors: readonly { readonly method: string; readonly account: string; readonly other: string; readonly code: string }[]
+    readonly ownerSwap?: {
+      readonly method: string
+      readonly account: string
+      readonly previousOwner: string
+      readonly nextOwner: string
+      readonly code: string
+    }
+    readonly isolation?: {
+      readonly method: string
+      readonly first: string
+      readonly second: string
+      readonly isolated: boolean
+    }
   }
   readonly sources: Record<string, { readonly cases?: readonly RecordedCase[]; readonly probe?: { readonly input: Readonly<Record<string, unknown>>; readonly answer: unknown }; readonly snapshot?: { readonly answer: unknown } }>
   readonly events: { readonly emitted: readonly string[]; readonly status: unknown }
@@ -54,6 +67,19 @@ describe("the recorded fixture", () => {
     expect(fixture.accounts.required).toEqual({ method: "plan_export", code: "ACCOUNT_REQUIRED" })
     expect(fixture.accounts.unknown).toEqual({ method: "plan_export", account: "nobodyhere", code: "ACCOUNT_UNKNOWN" })
     expect(fixture.accounts.cursors).toEqual([{ method: "events_list", account: "work", other: "personal", code: "CURSOR_INVALID" }])
+    expect(fixture.accounts.ownerSwap).toEqual({
+      method: "events_list",
+      account: "work",
+      previousOwner: "plaud:user-work",
+      nextOwner: "plaud:user-swap",
+      code: "CURSOR_INVALID",
+    })
+    expect(fixture.accounts.isolation).toEqual({
+      method: "events_list",
+      first: "work",
+      second: "personal",
+      isolated: true,
+    })
   })
 
   it("declares no bus event, and the fixture records none emitted", () => {
