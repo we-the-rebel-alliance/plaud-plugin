@@ -99,7 +99,7 @@ describe("the README", () => {
   })
 
   test("installs a release, never a branch", () => {
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.4")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.5")
     expect(readme).not.toContain("plaud-plugin#master")
   })
 })
@@ -202,8 +202,8 @@ describe("the contract pin", () => {
 
   test("pins a released tag over git+https, and the lockfile resolves its commit", () => {
     expect(pin).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
-    expect(tag).toBe("v0.0.0-beta.4")
-    expect(commit).toBe("df67af905f984eb7d88ec2eae63bedfa25e61bc2")
+    expect(tag).toBe("v0.0.0-beta.5")
+    expect(commit).toBe("3081bcae078bbaa07cdee097e6dc96427004bce5")
     expect(lock.packages?.[""]?.devDependencies?.[NAME]).toBe(pin)
     expect(entry?.version).toBe(tag.slice(1))
     expect(entry?.resolved).toMatch(new RegExp(`^git\\+https://github\\.com/we-the-rebel-alliance/plugin-contract\\.git#${commit}$`))
@@ -224,7 +224,7 @@ describe("the contract pin", () => {
       readonly version: string
       readonly capabilities: { readonly version: number; readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
     }
-    expect(pkg.version).toBe("0.0.0-beta.4")
+    expect(pkg.version).toBe("0.0.0-beta.5")
     expect(pkg.capabilities.version).toBe(2)
     expect(pkg.capabilities.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
   })
