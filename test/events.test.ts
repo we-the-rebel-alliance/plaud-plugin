@@ -123,9 +123,39 @@ describe("events_list", () => {
     expect(page.events.map((event) => [event.external_id, event.title])).toEqual([["p-1", "Grocery list"]])
   })
 
-  it("refuses a page when no probe has named the account's owner", async () => {
+  it("recovers the account's owner via get_current_user after a restart when owners is empty", async () => {
     const runtime = runtimeFor()
-    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: no probe or status read has named the signed-in user/)
+    expect(runtime.owners.get("work")).toBeUndefined()
+    const page = await list(runtime, { source: "recordings", since: SINCE }, "work")
+    expect(page.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
+    expect(page.events.map((event) => event.external_id)).toEqual(["w-1", "w-2", "w-3", "w-4"])
+    const tools = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.map((call) => call.tool)
+    expect(tools[0]).toBe("get_current_user")
+    expect(tools).toContain("list_files")
+  })
+
+  it("still refuses a cursor issued for another user after a restart", async () => {
+    const before = await probed()
+    const first = await list(before, { source: "recordings", since: SINCE }, "work")
+    const restarted = runtimeFor({
+      provider: {
+        async read(_account: string, tool: string) {
+          if (tool === "get_current_user") return { data: { id: "user-other", nickname: "Other" } }
+          throw new Error("should not list recordings for a mismatched cursor owner")
+        },
+      } as never,
+    })
+    expect(restarted.owners.get("work")).toBeUndefined()
+    expect(await refusal(run(restarted, "events_list", { source: "recordings", cursor: first.cursor }, "work"))).toMatch(/^CURSOR_INVALID: .* Next step: /)
+  })
+
+  it("refuses a page when get_current_user returns no valid user", async () => {
+    for (const payload of [{ data: { email: "sam@example.test" } }, { id: " user-1" }, { id: "user\n1" }]) {
+      const runtime = runtimeFor({ provider: { async read() { return payload } } as never })
+      expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: Plaud did not name the signed-in user/)
+      expect(runtime.owners.get("work")).toBeUndefined()
+    }
   })
 
   it("refuses an unknown source and an input it does not have", async () => {

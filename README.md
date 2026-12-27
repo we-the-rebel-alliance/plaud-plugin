@@ -64,7 +64,7 @@ one per alias.
   versions starting and reporting untested status, refusing only when a required API is missing; and Plaud's hosted
   MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
-  `github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.2`; not `deploy`.
+  `github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.3`; not `deploy`.
 
 ### Connection display
 
@@ -95,7 +95,7 @@ The host chooses an available account method and verifies the selected account a
 
 ```sh
 # Install the plugin at the beta release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.2
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.3
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."
@@ -103,7 +103,7 @@ opencode
 ```
 
 The export lands in `~/Plaud/transcript/` unless [`exportRoots`](docs/configuration.md) says otherwise.
-`v0.0.0-beta.2` is a beta release for OpenCode `2.6.7`; other releases start and report untested status, refusing only
+`v0.0.0-beta.3` is a beta release for OpenCode `2.6.7`; other releases start and report untested status, refusing only
 when a required API is missing. `allowUntestedHost` is accepted and has no effect.
 
 ## Documentation
@@ -129,7 +129,7 @@ The same pages are published at <https://we-the-rebel-alliance.github.io/plaud-p
 | `status` | read | none | none |
 | `accounts_list` | read | none | none |
 | `probe` | read | optional | `get_current_user` |
-| `events_list` | read | optional | `list_files` |
+| `events_list` | read | optional | `get_current_user`, `list_files` |
 | `recent` | read | optional | `list_files` |
 | `plan_export` | read | optional | `get_current_user` |
 | `export` | export | optional | `get_current_user`, `get_file`, `get_note`, `get_transcript` |
@@ -143,7 +143,7 @@ The same pages are published at <https://we-the-rebel-alliance.github.io/plaud-p
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
-| `plaud.recordings` | events | `meeting` | `events_list` | meeting | true | `list_files` | free |
+| `plaud.recordings` | events | `meeting` | `events_list` | meeting | true | `get_current_user`, `list_files` | free |
 | `plaud.recent` | snapshot | `list` | `recent` | meeting | true | `list_files` | free |
 
 ### Actions
@@ -207,8 +207,8 @@ contract pin; [Testing](docs/development/testing.md) has the projects.
 
 A release is an annotated tag `v<version>` on a green commit of `master`, which starts `release.yml`. It checks that the
 tag is on `master` and matches `package.json`, and creates the GitHub Release with the packed tarball, the conformance
-report and `SHA256SUMS`. `v0.0.0-beta.2` is a beta release for OpenCode 2.6.7; a consumer pins
-`github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.2`. See [Release](docs/development/release.md).
+report and `SHA256SUMS`. `v0.0.0-beta.3` is a beta release for OpenCode 2.6.7; a consumer pins
+`github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.3`. See [Release](docs/development/release.md).
 
 ## Licence
 

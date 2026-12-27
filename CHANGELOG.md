@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.0-beta.3 (2026-12-27)
+
+- **Owner recovery on read:** `events_list` reads `get_current_user` when no owner is cached for the account, keeps it
+  for subsequent pages, refuses missing or invalid user payloads with `UNAVAILABLE`, and still rejects a cursor issued
+  for another user with `CURSOR_INVALID`.
+- **Manifest:** declares `get_current_user` alongside `list_files` on `events_list` and `plaud.recordings`.
+- **Auth and rate-limit errors:** maps provider authentication failures (`401`, `unauthorized`, `needs auth`,
+  `needs sign-in`, `needs_sign_in`) to `NEEDS_SIGN_IN` and rate-limit responses (`429`, `Too Many Requests`,
+  `rate-limit`) to `RATE_LIMITED` with an optional `retryAfterSec` clamped to `1..3600`. Permission refusals remain
+  `PERMISSION_DENIED`, stack-trace line numbers such as `:401:` and `:429:` remain `UNAVAILABLE`, and raw or
+  credential-bearing provider messages remain withheld.
+
 ## 0.0.0-beta.2 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.

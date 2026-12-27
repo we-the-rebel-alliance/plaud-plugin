@@ -12,8 +12,8 @@
  * `gap: { reason: "window-truncated", since }` once, so the consumer can re-read from there rather than assume it was
  * verified.
  *
- * `list_files` reads only; the owner a page names is the one the account's last `probe` read. A recording whose title
- * holds a secret is refused for good, and the cursor moves past it.
+ * `list_files` reads recordings; when no owner is kept yet in this process, a page first reads `get_current_user` to
+ * name its owner. A recording whose title holds a secret is refused for good, and the cursor moves past it.
  */
 import { createHash } from "node:crypto"
 import { decodeBoundCursor, encodeBoundCursor, MAX_CURSOR_LENGTH } from "@we-the-rebel-alliance/plugin-contract/cursor"
@@ -34,9 +34,11 @@ import {
 } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { TOOLS, type ToolName } from "../provider/client.js"
+import { ownerOf } from "../provider/owner.js"
 import { recordingList, type RecordingMeta } from "../provider/recordings.js"
+import { rememberOwner } from "./account-binding.js"
 import { formatDuration, OBJECT, refuseInput, refuseSource } from "./shared.js"
-import { RECORDINGS, type HandlerRuntime, type Owners } from "./runtime.js"
+import { RECORDINGS, type HandlerRuntime } from "./runtime.js"
 
 /** The declared source's page limit in bytes: package.json's `maxBytes` for `plaud.recordings`. */
 const PAGE_MAX_BYTES = 262_144
@@ -249,17 +251,21 @@ function recordingsCursor(account: string, owner: EventsOwner, position: Key, lo
   }
 }
 
-/** The declared source's page. It reads only list_files: the owner is the one the account's last probe or status read, or the cursor's. */
-async function recordingsPage(read: Read, request: EventsListRequest, account: string, kept: Owners, now: number, packageName: string): Promise<EventsListResult> {
-  // The owner is only ever the one a probe or status in this process read from Plaud: a cursor's owner is no signature,
+/** The declared source's page. It uses the owner the account's last probe or status read, or reads get_current_user when none is kept. */
+async function recordingsPage(read: Read, request: EventsListRequest, account: string, runtime: HandlerRuntime, now: number): Promise<EventsListResult> {
+  // The owner is only ever the one read from Plaud in this process: a cursor's owner is no signature,
   // and after a restart the account may be signed in to another user.
-  const owner = kept.get(account)
+  let owner = runtime.owners.get(account)
   if (owner === undefined) {
-    throw new SourceError({
-      code: "UNAVAILABLE",
-      what: `no probe or status read has named the signed-in user of the Plaud account "${account}" since OpenCode started, and a page names its owner`,
-      next: `Call probe for "${account}", then call events_list again.`,
-    })
+    owner = ownerOf(await read(TOOLS.user, {}))
+    if (owner === undefined) {
+      throw new SourceError({
+        code: "UNAVAILABLE",
+        what: `Plaud did not name the signed-in user of the account "${account}"`,
+        next: "Read status, and sign in to this account again if it shows a problem.",
+      })
+    }
+    rememberOwner(runtime, account, owner)
   }
   let after: Key = { t: startTime(request, now), i: "" }
   let lookback: Lookback = { floor: after.t, covered: after.t, read: undefined, seen: new Set(), gapReported: false }
@@ -343,7 +349,7 @@ async function recordingsPage(read: Read, request: EventsListRequest, account: s
   const waiting = late.slice(taken.length)[0]?.time ?? Number.POSITIVE_INFINITY
   const cursor = recordingsCursor(account, owner, position, { floor: lookback.floor, covered, read: now, seen: lookback.seen, gapReported }, remembered, waiting)
   return eventsListResult({ source: RECORDINGS, account, owner }, page, cursor, more, {
-    plugin: packageName,
+    plugin: runtime.packageName,
     asOf: new Date(now).toISOString(),
     ...(refused.length === 0 ? {} : { refused }),
     ...(gap === undefined ? {} : { gap }),
@@ -366,7 +372,7 @@ export function eventsListHandler(runtime: HandlerRuntime): MethodHandler {
       if (!parsed.ok) refuseInput(parsed.problems)
       if (parsed.value.source !== undefined && parsed.value.source !== RECORDINGS) refuseSource(parsed.value.source)
       const read: Read = (tool, args) => runtime.provider.read(call.account, tool, args, call)
-      return recordingsPage(read, parsed.value, call.account, runtime.owners, runtime.clock(), runtime.packageName)
+      return recordingsPage(read, parsed.value, call.account, runtime, runtime.clock())
     },
   }
 }

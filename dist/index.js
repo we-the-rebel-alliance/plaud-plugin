@@ -28725,12 +28725,31 @@ function createProvider(tools) {
             ...error2.gap === void 0 ? {} : { gap: error2.gap }
           });
         }
+        const raw = providerMessage(error2);
         const reason = providerReason(error2);
-        if (/^Permission denied/i.test(providerMessage(error2).split(/\r?\n/, 1)[0] ?? "")) {
+        if (/^Permission denied/i.test(raw.split(/\r?\n/, 1)[0] ?? "")) {
           throw new SourceError({
             code: "PERMISSION_DENIED",
             what: `${id} was refused: ${reason}`,
             next: "Ask the person to allow this read, or use a session whose agent allows it."
+          });
+        }
+        if (AUTH_ERROR.test(raw)) {
+          throw new SourceError({
+            code: "NEEDS_SIGN_IN",
+            what: `${id} needs sign-in: ${reason}`,
+            next: `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`
+          });
+        }
+        if (RATE_LIMIT_ERROR.test(raw)) {
+          const retryAfter = RETRY_AFTER.exec(raw);
+          const retryAfterSec = retryAfter === null ? void 0 : Math.min(3600, Math.max(1, Number(retryAfter[1])));
+          const next = retryAfterSec === void 0 ? "Wait a minute, then retry." : `Wait ${retryAfterSec} ${retryAfterSec === 1 ? "second" : "seconds"}, then retry.`;
+          throw new SourceError({
+            code: "RATE_LIMITED",
+            what: `${id} was rate limited: ${reason}`,
+            next,
+            ...retryAfterSec === void 0 ? {} : { retryAfterSec }
           });
         }
         throw new SourceError({
@@ -28742,6 +28761,9 @@ function createProvider(tools) {
     }
   };
 }
+var AUTH_ERROR = /(?<!:)\b401\b(?!:)|needs? (?:auth|sign-in)|needs_sign_in|unauthori[sz]ed/i;
+var RATE_LIMIT_ERROR = /(?<!:)\b429\b(?!:)|too many requests|rate[-_ ]limit/i;
+var RETRY_AFTER = /retry[-_ ]after[:=\s]+(\d+)/i;
 var CREDENTIAL_KEY = "[A-Za-z0-9_.-]*(?:signature|credential|token|secret|password|passwd|authorization|auth|cookie|api[-_]?key|access[-_]?key|private[-_]?key|session[-_]?id|presign(?:ed)?(?:[-_]?url)?)[A-Za-z0-9_.-]*|sig|pwd";
 var CREDENTIAL_BEARING = [
   /\bhttps?:\/\/[^\s<>"')\]]+/i,
@@ -28967,7 +28989,30 @@ function accountsHandler(runtime) {
 }
 
 // src/handlers/events-list.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
+
+// src/provider/owner.ts
+var LABEL_MAX = 200;
+var SUBJECT_MAX = 314;
+function subjectOf(user) {
+  for (const key of ["id", "user_id"]) {
+    const value = user[key];
+    if (value === void 0 || value === null) continue;
+    if (typeof value !== "string" || value.length === 0 || value.length > SUBJECT_MAX) return void 0;
+    if (value.trim() !== value || /[\s\p{Cc}]/u.test(value)) return void 0;
+    return value;
+  }
+  return void 0;
+}
+function ownerOf2(payload) {
+  const user = isRecord4(payload) && isRecord4(payload["data"]) ? payload["data"] : payload;
+  if (!isRecord4(user)) return void 0;
+  const id = subjectOf(user);
+  if (id === void 0) return void 0;
+  const email3 = nonEmpty4(user["email"])?.toLowerCase();
+  const label = email3 ?? nonEmpty4(user["nickname"]) ?? nonEmpty4(user["name"]) ?? id;
+  return { id: `plaud:${id}`, label: label.replace(/\s+/g, " ").trim().slice(0, LABEL_MAX) || id };
+}
 
 // src/provider/recordings.ts
 var AUDIO_URL_FIELD = "presigned_url";
@@ -29008,6 +29053,55 @@ function iso(value) {
 }
 function identifier(value) {
   return nonEmpty4(value)?.trim();
+}
+
+// src/handlers/account-binding.ts
+import { createHash as createHash7 } from "node:crypto";
+function subjectDigest(ownerId) {
+  return createHash7("sha256").update(ownerId, "utf8").digest("hex");
+}
+function accountChanged() {
+  throw new SourceError({
+    code: "PLAN_INVALID",
+    what: "the Plaud sign-in bound to this export plan changed since it was planned",
+    next: "Plan the export again for the current sign-in, then commit the new planId."
+  });
+}
+function noOwner(account) {
+  throw new SourceError({
+    code: "UNAVAILABLE",
+    what: `Plaud did not name the signed-in user of the account "${account}"`,
+    next: "Read status, and sign in to this account again if it shows a problem."
+  });
+}
+function rememberOwner(runtime, account, owner) {
+  const previous = runtime.owners.get(account);
+  if (previous !== void 0 && previous.id !== owner.id) runtime.revisions.bump(account);
+  runtime.owners.set(account, owner);
+}
+async function bindAccount(runtime, account, call) {
+  const before = runtime.revisions.get(account);
+  const owner = ownerOf2(await runtime.provider.read(account, TOOLS.user, {}, call));
+  if (runtime.revisions.get(account) !== before) {
+    throw new SourceError({
+      code: "UNAVAILABLE",
+      what: "the Plaud account changed while its sign-in was being verified",
+      next: "Retry once the sign-in is stable, then plan the export again."
+    });
+  }
+  if (owner === void 0) noOwner(account);
+  rememberOwner(runtime, account, owner);
+  return { account, subject: subjectDigest(owner.id), revision: runtime.revisions.get(account) };
+}
+function assertRevision(runtime, binding2) {
+  if (runtime.revisions.get(binding2.account) !== binding2.revision) accountChanged();
+}
+async function confirmBinding(runtime, binding2, call) {
+  assertRevision(runtime, binding2);
+  const owner = ownerOf2(await runtime.provider.read(binding2.account, TOOLS.user, {}, call));
+  assertRevision(runtime, binding2);
+  if (owner === void 0) noOwner(binding2.account);
+  if (subjectDigest(owner.id) !== binding2.subject) accountChanged();
 }
 
 // src/handlers/runtime.ts
@@ -29109,7 +29203,7 @@ function toEvent(recording, account) {
   });
 }
 var positionOf = (last, scanned, after) => last ? { t: last.time, i: last.id } : scanned > after.t ? { t: scanned, i: "" } : after;
-var seenDigest = (id) => createHash7("sha256").update(id).digest("base64url").slice(0, 4);
+var seenDigest = (id) => createHash8("sha256").update(id).digest("base64url").slice(0, 4);
 var DIGESTS = /^(?:[A-Za-z0-9_-]{4})*$/;
 var safe = (value) => typeof value === "number" && Number.isSafeInteger(value);
 var OWNER_ID = /^[a-z][a-z0-9+.-]*:\S+$/;
@@ -29161,14 +29255,18 @@ function recordingsCursor(account, owner, position, lookback, listed, limit) {
     }
   }
 }
-async function recordingsPage(read, request, account, kept, now, packageName2) {
-  const owner = kept.get(account);
+async function recordingsPage(read, request, account, runtime, now) {
+  let owner = runtime.owners.get(account);
   if (owner === void 0) {
-    throw new SourceError({
-      code: "UNAVAILABLE",
-      what: `no probe or status read has named the signed-in user of the Plaud account "${account}" since OpenCode started, and a page names its owner`,
-      next: `Call probe for "${account}", then call events_list again.`
-    });
+    owner = ownerOf2(await read(TOOLS.user, {}));
+    if (owner === void 0) {
+      throw new SourceError({
+        code: "UNAVAILABLE",
+        what: `Plaud did not name the signed-in user of the account "${account}"`,
+        next: "Read status, and sign in to this account again if it shows a problem."
+      });
+    }
+    rememberOwner(runtime, account, owner);
   }
   let after = { t: startTime(request, now), i: "" };
   let lookback = { floor: after.t, covered: after.t, read: void 0, seen: /* @__PURE__ */ new Set(), gapReported: false };
@@ -29226,7 +29324,7 @@ async function recordingsPage(read, request, account, kept, now, packageName2) {
   const waiting = late.slice(taken.length)[0]?.time ?? Number.POSITIVE_INFINITY;
   const cursor = recordingsCursor(account, owner, position, { floor: lookback.floor, covered, read: now, seen: lookback.seen, gapReported }, remembered, waiting);
   return eventsListResult({ source: RECORDINGS, account, owner }, page, cursor, more, {
-    plugin: packageName2,
+    plugin: runtime.packageName,
     asOf: new Date(now).toISOString(),
     ...refused.length === 0 ? {} : { refused },
     ...gap === void 0 ? {} : { gap }
@@ -29244,7 +29342,7 @@ function eventsListHandler(runtime) {
       if (!parsed.ok) refuseInput(parsed.problems);
       if (parsed.value.source !== void 0 && parsed.value.source !== RECORDINGS) refuseSource(parsed.value.source);
       const read = (tool, args) => runtime.provider.read(call.account, tool, args, call);
-      return recordingsPage(read, parsed.value, call.account, runtime.owners, runtime.clock(), runtime.packageName);
+      return recordingsPage(read, parsed.value, call.account, runtime, runtime.clock());
     }
   };
 }
@@ -29278,7 +29376,7 @@ function effectFor(rules, action2, resource, platform = process.platform) {
 }
 
 // src/export/files.ts
-import { createHash as createHash8, randomBytes as randomBytes3 } from "node:crypto";
+import { createHash as createHash9, randomBytes as randomBytes3 } from "node:crypto";
 import { link, lstat, mkdir, open as open2, realpath, rename, unlink } from "node:fs/promises";
 import { basename, dirname as dirname3, join as join2, resolve as resolve3, sep } from "node:path";
 var MAX_REDIRECTS = 5;
@@ -29364,7 +29462,7 @@ function relativeParts(root, directory) {
 }
 async function publish(path, overwrite, produce, fence) {
   const staging = join2(dirname3(path), `.plaud-export-${randomBytes3(8).toString("hex")}.partial`);
-  const hash2 = createHash8("sha256");
+  const hash2 = createHash9("sha256");
   const handle = await open2(staging, "wx", 384);
   let bytes = 0;
   try {
@@ -29699,80 +29797,6 @@ function json3(value) {
 function humanize(kind) {
   const words = kind.replace(/[_-]+/g, " ").trim();
   return words.length === 0 ? kind : `${words[0].toUpperCase()}${words.slice(1)}`;
-}
-
-// src/handlers/account-binding.ts
-import { createHash as createHash9 } from "node:crypto";
-
-// src/provider/owner.ts
-var LABEL_MAX = 200;
-var SUBJECT_MAX = 314;
-function subjectOf(user) {
-  for (const key of ["id", "user_id"]) {
-    const value = user[key];
-    if (value === void 0 || value === null) continue;
-    if (typeof value !== "string" || value.length === 0 || value.length > SUBJECT_MAX) return void 0;
-    if (value.trim() !== value || /[\s\p{Cc}]/u.test(value)) return void 0;
-    return value;
-  }
-  return void 0;
-}
-function ownerOf2(payload) {
-  const user = isRecord4(payload) && isRecord4(payload["data"]) ? payload["data"] : payload;
-  if (!isRecord4(user)) return void 0;
-  const id = subjectOf(user);
-  if (id === void 0) return void 0;
-  const email3 = nonEmpty4(user["email"])?.toLowerCase();
-  const label = email3 ?? nonEmpty4(user["nickname"]) ?? nonEmpty4(user["name"]) ?? id;
-  return { id: `plaud:${id}`, label: label.replace(/\s+/g, " ").trim().slice(0, LABEL_MAX) || id };
-}
-
-// src/handlers/account-binding.ts
-function subjectDigest(ownerId) {
-  return createHash9("sha256").update(ownerId, "utf8").digest("hex");
-}
-function accountChanged() {
-  throw new SourceError({
-    code: "PLAN_INVALID",
-    what: "the Plaud sign-in bound to this export plan changed since it was planned",
-    next: "Plan the export again for the current sign-in, then commit the new planId."
-  });
-}
-function noOwner(account) {
-  throw new SourceError({
-    code: "UNAVAILABLE",
-    what: `Plaud did not name the signed-in user of the account "${account}"`,
-    next: "Read status, and sign in to this account again if it shows a problem."
-  });
-}
-function rememberOwner(runtime, account, owner) {
-  const previous = runtime.owners.get(account);
-  if (previous !== void 0 && previous.id !== owner.id) runtime.revisions.bump(account);
-  runtime.owners.set(account, owner);
-}
-async function bindAccount(runtime, account, call) {
-  const before = runtime.revisions.get(account);
-  const owner = ownerOf2(await runtime.provider.read(account, TOOLS.user, {}, call));
-  if (runtime.revisions.get(account) !== before) {
-    throw new SourceError({
-      code: "UNAVAILABLE",
-      what: "the Plaud account changed while its sign-in was being verified",
-      next: "Retry once the sign-in is stable, then plan the export again."
-    });
-  }
-  if (owner === void 0) noOwner(account);
-  rememberOwner(runtime, account, owner);
-  return { account, subject: subjectDigest(owner.id), revision: runtime.revisions.get(account) };
-}
-function assertRevision(runtime, binding2) {
-  if (runtime.revisions.get(binding2.account) !== binding2.revision) accountChanged();
-}
-async function confirmBinding(runtime, binding2, call) {
-  assertRevision(runtime, binding2);
-  const owner = ownerOf2(await runtime.provider.read(binding2.account, TOOLS.user, {}, call));
-  assertRevision(runtime, binding2);
-  if (owner === void 0) noOwner(binding2.account);
-  if (subjectDigest(owner.id) !== binding2.subject) accountChanged();
 }
 
 // src/handlers/export.ts

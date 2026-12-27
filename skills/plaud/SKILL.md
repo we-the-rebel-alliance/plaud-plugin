@@ -27,8 +27,8 @@ the next step lists the aliases it does.
 - `tools.plaud.events_list` lists recordings as `meeting` events, oldest first, from `since` or a `cursor`. Use it for a
   window of time or for an automation, not for a quick answer; pass the `cursor` a page returned to read what follows
   it. `source` may be omitted or `recordings`, with optional `limit`; no scope is accepted.
-- `tools.plaud.probe` reads whose the account is, and nothing recorded. Call it after a restart before the first
-  `events_list` of an account, or read `status`, which names each ready account's owner: a page names its owner.
+- `tools.plaud.probe` reads whose the account is, and nothing recorded. `events_list` also reads `get_current_user`
+  automatically when no owner is kept yet in this process.
 - `tools.plaud.status` reports the plugin's version, host, each alias with its signed-in owner, unguarded agents and any
   next step. It needs no account.
 
@@ -51,6 +51,5 @@ retry it.
 - `ACCOUNT_UNKNOWN`: use an alias the plugin serves.
 - `NEEDS_SIGN_IN`: sign in to the server `plaud` or `plaud-<alias>` through OpenCode's MCP sign-in.
 - `CURSOR_INVALID`: read again without the cursor; never reuse another account's cursor.
-- `UNAVAILABLE`: Plaud could not be read, or no probe or status has named the account yet; read `status` and follow its
-  next step.
+- `UNAVAILABLE`: Plaud could not be read or did not name the signed-in user; read `status` and follow its next step.
 - `SOURCE_UNKNOWN`: this plugin has one events source, `recordings`; omit `source`.

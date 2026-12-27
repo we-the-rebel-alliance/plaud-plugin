@@ -1,5 +1,6 @@
 /** Plaud's payload readers and the host result unwrapping: the shapes the methods depend on. */
 import { describe, expect, it } from "vitest"
+import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { createProvider, providerReason, resultData, unwrap } from "../src/provider/client.js"
 import { ownerOf } from "../src/provider/owner.js"
 import { audioUrl, recordingList, recordingMeta } from "../src/provider/recordings.js"
@@ -120,6 +121,102 @@ describe("createProvider", () => {
     expect(message).toMatch(/^UNAVAILABLE: plaud-work_get_file failed: the provider returned an error whose message was withheld/)
     expect(message).not.toContain("fixture-secret")
     expect(message).not.toContain("https://")
+  })
+
+  it("maps rate-limit errors to RATE_LIMITED with clamped Retry-After and credential withholding", async () => {
+    const readError = async (text: string): Promise<SourceError> => {
+      const provider = createProvider(async () => [
+        {
+          id: "plaud-work_list_files",
+          async execute() {
+            throw new Error(text)
+          },
+        },
+      ] as never)
+      return provider.read("work", "list_files", {}, {} as never).then(
+        () => {
+          throw new Error("expected a refusal")
+        },
+        (error: unknown) => {
+          if (error instanceof SourceError) return error
+          throw error
+        },
+      )
+    }
+
+    const one = await readError("HTTP 429 Too Many Requests; Retry-After: 1")
+    expect(one.code).toBe("RATE_LIMITED")
+    expect(one.retryAfterSec).toBe(1)
+    expect(one.next).toBe("Wait 1 second, then retry.")
+    expect(one.what).toBe("plaud-work_list_files was rate limited: the provider returned an error whose message was withheld")
+
+    const plural = await readError("HTTP 429 Too Many Requests; Retry-After: 45")
+    expect(plural.code).toBe("RATE_LIMITED")
+    expect(plural.retryAfterSec).toBe(45)
+    expect(plural.next).toBe("Wait 45 seconds, then retry.")
+
+    const noRetry = await readError("upstream rate_limit hit")
+    expect(noRetry.code).toBe("RATE_LIMITED")
+    expect(noRetry.retryAfterSec).toBeUndefined()
+    expect(noRetry.next).toBe("Wait a minute, then retry.")
+
+    const low = await readError("429 retry-after=0")
+    expect(low.code).toBe("RATE_LIMITED")
+    expect(low.retryAfterSec).toBe(1)
+    expect(low.next).toBe("Wait 1 second, then retry.")
+
+    const high = await readError("429 retry_after 9999")
+    expect(high.code).toBe("RATE_LIMITED")
+    expect(high.retryAfterSec).toBe(3600)
+    expect(high.next).toBe("Wait 3600 seconds, then retry.")
+
+    const cred = await readError("429 rate_limit Authorization: Bearer super-secret-token")
+    expect(cred.code).toBe("RATE_LIMITED")
+    expect(cred.what).toContain("because it may contain a credential")
+    expect(cred.what).not.toContain("super-secret-token")
+
+    const stack = await readError("Error at handler.ts:429:12")
+    expect(stack.code).toBe("UNAVAILABLE")
+  })
+
+  it("maps auth errors to NEEDS_SIGN_IN without overriding permission refusals or stack traces", async () => {
+    const readError = async (text: string): Promise<SourceError> => {
+      const provider = createProvider(async () => [
+        {
+          id: "plaud-work_list_files",
+          async execute() {
+            throw new Error(text)
+          },
+        },
+      ] as never)
+      return provider.read("work", "list_files", {}, {} as never).then(
+        () => {
+          throw new Error("expected a refusal")
+        },
+        (error: unknown) => {
+          if (error instanceof SourceError) return error
+          throw error
+        },
+      )
+    }
+
+    for (const text of ["HTTP 401", "Request unauthorized", "server needs sign-in", "needs_sign_in"]) {
+      const error = await readError(text)
+      expect(error.code, text).toBe("NEEDS_SIGN_IN")
+      expect(error.what, text).toBe("plaud-work_list_files needs sign-in: the provider returned an error whose message was withheld")
+      expect(error.next, text).toBe("Open /mcps, choose plaud-work and sign in, or run: opencode mcp auth plaud-work")
+    }
+
+    const cred = await readError("401 unauthorized token=secret-tok")
+    expect(cred.code).toBe("NEEDS_SIGN_IN")
+    expect(cred.what).toContain("because it may contain a credential")
+    expect(cred.what).not.toContain("secret-tok")
+
+    const stack = await readError("Error at handler.ts:401:9")
+    expect(stack.code).toBe("UNAVAILABLE")
+
+    const denied = await readError("Permission denied: 401")
+    expect(denied.code).toBe("PERMISSION_DENIED")
   })
 })
 

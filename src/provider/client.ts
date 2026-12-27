@@ -80,12 +80,34 @@ export function createProvider(tools: () => Promise<readonly ToolExecutor[]>): P
             ...(error.gap === undefined ? {} : { gap: error.gap }),
           })
         }
+        const raw = providerMessage(error)
         const reason = providerReason(error)
-        if (/^Permission denied/i.test(providerMessage(error).split(/\r?\n/, 1)[0] ?? "")) {
+        if (/^Permission denied/i.test(raw.split(/\r?\n/, 1)[0] ?? "")) {
           throw new SourceError({
             code: "PERMISSION_DENIED",
             what: `${id} was refused: ${reason}`,
             next: "Ask the person to allow this read, or use a session whose agent allows it.",
+          })
+        }
+        if (AUTH_ERROR.test(raw)) {
+          throw new SourceError({
+            code: "NEEDS_SIGN_IN",
+            what: `${id} needs sign-in: ${reason}`,
+            next: `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`,
+          })
+        }
+        if (RATE_LIMIT_ERROR.test(raw)) {
+          const retryAfter = RETRY_AFTER.exec(raw)
+          const retryAfterSec = retryAfter === null ? undefined : Math.min(3600, Math.max(1, Number(retryAfter[1])))
+          const next =
+            retryAfterSec === undefined
+              ? "Wait a minute, then retry."
+              : `Wait ${retryAfterSec} ${retryAfterSec === 1 ? "second" : "seconds"}, then retry.`
+          throw new SourceError({
+            code: "RATE_LIMITED",
+            what: `${id} was rate limited: ${reason}`,
+            next,
+            ...(retryAfterSec === undefined ? {} : { retryAfterSec }),
           })
         }
         throw new SourceError({
@@ -97,6 +119,10 @@ export function createProvider(tools: () => Promise<readonly ToolExecutor[]>): P
     },
   }
 }
+
+const AUTH_ERROR = /(?<!:)\b401\b(?!:)|needs? (?:auth|sign-in)|needs_sign_in|unauthori[sz]ed/i
+const RATE_LIMIT_ERROR = /(?<!:)\b429\b(?!:)|too many requests|rate[-_ ]limit/i
+const RETRY_AFTER = /retry[-_ ]after[:=\s]+(\d+)/i
 
 /** The credential-bearing field names, with an optional quote or escaped quote on either side of the key. */
 const CREDENTIAL_KEY =

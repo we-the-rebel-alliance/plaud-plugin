@@ -15,8 +15,8 @@ recordings, not for another meeting recorder or dictation.
 1. `tools.plaud.recent` with the person's account: the newest recordings, one line each. Ask for a `limit` that fits
    the window they asked about, from 1 to 20; 8 by default.
 2. If they asked about an older window, `tools.plaud.events_list` with `since` for the same account, oldest first, and
-   read pages with its `cursor` until `more` is false or the window is covered. After a restart, call `tools.plaud.probe`
-   for that account first, or read `tools.plaud.status`, so the page can name its owner.
+   read pages with its `cursor` until `more` is false or the window is covered. When no owner is cached yet after a
+   restart, `events_list` reads `get_current_user` automatically.
 3. Group by day (UTC, as the lines state it). Name each meeting by its title and length, and note what is missing: an
    untitled recording, a very short memo, a day with none.
 4. Point at the recording to keep by its id: `tools.plaud.plan_export` names the file, and the `plaud-export` skill
@@ -36,5 +36,4 @@ recordings, not for another meeting recorder or dictation.
 - `ACCOUNT_UNKNOWN`: use an alias the plugin serves.
 - `NEEDS_SIGN_IN`: sign in to that alias's server in OpenCode.
 - `CURSOR_INVALID`: read again without the cursor; never reuse another account's cursor.
-- `UNAVAILABLE`: no probe or status has named the account yet (call `tools.plaud.probe`), or Plaud could not be read;
-  read `tools.plaud.status` for the next step.
+- `UNAVAILABLE`: Plaud could not be read or did not name the signed-in user; read `tools.plaud.status` for the next step.

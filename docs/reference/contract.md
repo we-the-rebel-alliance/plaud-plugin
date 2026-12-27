@@ -31,7 +31,7 @@ Release. Nothing is published to npm.
   `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3.
 - `SHA256SUMS` holds the SHA-256 of the tarball and the report.
 
-`v0.0.0-beta.2` is a beta release for OpenCode 2.6.7; a consumer installs it by tag, never from `master`.
+`v0.0.0-beta.3` is a beta release for OpenCode 2.6.7; a consumer installs it by tag, never from `master`.
 
 ## Consumes
 
@@ -52,7 +52,7 @@ Release. Nothing is published to npm.
 The managed host in `app` installs the plugin from a release tag. A person installs it in their own OpenCode with:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.2
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.3
 ```
 
 `deploy` does not run or pin this repository.

@@ -14,7 +14,7 @@ export const RECENT = "recent"
  * Each account's owner, as its last probe or status named it: one entry per account, never shared between them. Status
  * and the recordings pages name the same owner until one of them reads another.
  */
-export interface Owners {
+interface Owners {
   get(account: string): Owner | undefined
   set(account: string, owner: Owner): void
   delete(account: string): void
