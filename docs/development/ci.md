@@ -46,7 +46,7 @@ self-test and its scan of the tree. See [Testing](testing.md).
   GitHub Pages. The deploy job carries the push-to-master condition, so a pull request or a manual run on another branch
   builds and stops.
 - `.github/workflows/release.yml` calls `reusable-plugin-release.yml` at the reviewed commit
-  `df619fa03ec7fcd69cf0c415170edc204c6418b9` on a tag `v*`. The called workflow checks that the
+  `676c58ee37ae4d3661ffca68150f37bfe84adabc` on a tag `v*`. The called workflow checks that the
   tag is on `master` and names `package.json`'s version, packs the tarball with the conformance report and
   bare-filename `SHA256SUMS`, and creates the GitHub Release. See [Release](release.md).
 
