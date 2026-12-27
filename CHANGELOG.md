@@ -9,7 +9,7 @@
 - **Manifest:** declares `get_current_user` alongside `list_files` on `events_list` and `plaud.recordings`.
 - **Auth and rate-limit errors:** maps provider authentication failures (`401`, `unauthorized`/`unauthorised`,
   `unauthenticated`, `needs auth`, `needs sign-in`, `sign-in required`, `needs_sign_in`) to `NEEDS_SIGN_IN` and
-  rate-limit responses (`429`, `too many requests`, `rate-limit`/`rate limit`/`rate_limit`/`ratelimit`) to
+  rate-limit responses (`429`, `too many requests`/`too_many_requests`, `rate-limit`/`rate limit`/`rate_limit`/`ratelimit`) to
   `RATE_LIMITED` with an optional integer `retryAfterSec` clamped to `1..3600` (skipped for credential-bearing
   messages). Permission refusals remain `PERMISSION_DENIED`, stack-trace line numbers such as `:401:` and `:429:`
   remain `UNAVAILABLE`, and raw or credential-bearing provider messages remain withheld.

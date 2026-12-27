@@ -199,12 +199,28 @@ describe("createProvider", () => {
       "429 Retry-After: 10m",
       "429 Retry-After: 12abc",
       "429 Retry-After: 1e5",
+      "429 please retry after 5 minutes",
+      "429 please retry after 5 hours",
       "429 Retry-After: Wed, 21 Oct 2026 07:28:00 GMT",
     ]) {
       const error = await readError(text)
       expect(error.code, text).toBe("RATE_LIMITED")
       expect(error.retryAfterSec, text).toBeUndefined()
     }
+
+    const fiveSec = await readError("429 please retry after 5 seconds")
+    expect(fiveSec.code).toBe("RATE_LIMITED")
+    expect(fiveSec.retryAfterSec).toBe(5)
+    expect(fiveSec.next).toBe("Wait 5 seconds, then retry.")
+
+    const http2 = await readError("HTTP/2 429")
+    expect(http2.code).toBe("RATE_LIMITED")
+
+    const t0 = performance.now()
+    const longSpaces = await readError(`429 retry-after${" ".repeat(40_000)}x`)
+    expect(performance.now() - t0).toBeLessThan(500)
+    expect(longSpaces.code).toBe("RATE_LIMITED")
+    expect(longSpaces.retryAfterSec).toBeUndefined()
 
     for (const text of ["Error at handler.ts:429:12", "returned 429 bytes", "rec-429 failed", "Permission denied: 429"]) {
       const error = await readError(text)
@@ -235,6 +251,7 @@ describe("createProvider", () => {
 
     for (const text of [
       "HTTP 401",
+      "HTTP/1.1 401",
       "status:401",
       "401: invalid session",
       "Request unauthorized",

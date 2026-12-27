@@ -133,6 +133,11 @@ describe("events_list", () => {
     const tools = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.map((call) => call.tool)
     expect(tools[0]).toBe("get_current_user")
     expect(tools).toContain("list_files")
+
+    const beforeSecond = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.length
+    await list(runtime, { source: "recordings", cursor: page.cursor }, "work")
+    const secondTools = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.slice(beforeSecond).map((call) => call.tool)
+    expect(secondTools).not.toContain("get_current_user")
   })
 
   it("still refuses a cursor issued for another user after a restart", async () => {
@@ -189,6 +194,23 @@ describe("events_list", () => {
     }
     expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: the Plaud account "work" changed/)
     expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-new", label: "New" })
+  })
+
+  it("keeps a concurrently cached identical owner during cold start", async () => {
+    const runtime = runtimeFor()
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    const original = provider.read.bind(provider)
+    provider.read = async (account, tool, args, call) => {
+      if (tool === "get_current_user") {
+        runtime.owners.set("work", { id: "plaud:user-work", label: "Ana" })
+      }
+      return original(account, tool, args, call)
+    }
+    const page = await list(runtime, { source: "recordings", since: SINCE }, "work")
+    expect(page.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
   })
 
   it("refuses an unknown source and an input it does not have", async () => {

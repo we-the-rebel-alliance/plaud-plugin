@@ -28764,7 +28764,7 @@ function createProvider(tools) {
 }
 var AUTH_ERROR = /(?:^|[\s([]|http\/?\d*(?:\.\d+)?\s+|status(?:\s+code)?[\s:=]+)401(?=$|[\s.,:;)\]])(?!\s*(?:bytes?|ms|sec|seconds?|chars?|items?|files?|recordings?|rows?|lines?)\b)|needs?[ _-](?:auth|sign[ _-]?in)|sign[ _-]?in required|unauthori[sz]ed|unauthenticated/i;
 var RATE_LIMIT_ERROR = /(?:^|[\s([]|http\/?\d*(?:\.\d+)?\s+|status(?:\s+code)?[\s:=]+)429(?=$|[\s.,:;)\]])(?!\s*(?:bytes?|ms|sec|seconds?|chars?|items?|files?|recordings?|rows?|lines?)\b)|too[ _-]many[ _-]requests|rate[-_ ]?limit/i;
-var RETRY_AFTER = /retry[-_ ]after"?\s*[:=\s]\s*"?(\d+)(?!\.\d)(?![\da-z])/i;
+var RETRY_AFTER = /\bretry[-_ ]after"?(?:\s*[:=]\s*|\s+)"?(\d+)(?!\.\d)(?![\da-z])(?!\s*(?:min(?:ute)?s?|hrs?|hours?|ms|milliseconds?|days?)\b)/i;
 var CREDENTIAL_KEY = "[A-Za-z0-9_.-]*(?:signature|credential|token|secret|password|passwd|authorization|auth|cookie|api[-_]?key|access[-_]?key|private[-_]?key|session[-_]?id|presign(?:ed)?(?:[-_]?url)?)[A-Za-z0-9_.-]*|sig|pwd";
 var CREDENTIAL_BEARING = [
   /\bhttps?:\/\/[^\s<>"')\]]+/i,
