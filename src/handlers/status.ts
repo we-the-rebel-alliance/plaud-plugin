@@ -12,6 +12,7 @@ import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { TOOLS } from "../provider/client.js"
 import { ownerOf } from "../provider/owner.js"
+import { rememberOwner } from "./account-binding.js"
 import { EMPTY } from "./shared.js"
 import type { HandlerRuntime } from "./runtime.js"
 
@@ -20,7 +21,9 @@ export function statusHandler(runtime: HandlerRuntime): MethodHandler {
   // One recorder for the plugin's lifetime: it writes an account event only when that account's state changes.
   const accountEvents = createAccountTelemetry(runtime.manifest, { version: runtime.version })
   return {
-    description: "Read the plugin's version, its OpenCode host range, every account alias and its signed-in owner, and any next step.",
+    description:
+      "Read the Plaud plugin's version, supported OpenCode host, each account alias with its signed-in owner, " +
+      "unguarded agents and next step. Takes no input and needs no account; use before reads when sign-in or setup is unclear.",
     input: EMPTY,
     output: STATUS_SCHEMA,
     async run(_input, call) {
@@ -58,7 +61,7 @@ async function ownerFor(runtime: HandlerRuntime, account: string, signal: Accoun
   if (signal.state !== "ready") return kept
   try {
     const owner = ownerOf(await runtime.provider.read(account, TOOLS.user, {}, call))
-    if (owner !== undefined) runtime.owners.set(account, owner)
+    if (owner !== undefined) rememberOwner(runtime, account, owner)
     return owner ?? kept
   } catch {
     return kept

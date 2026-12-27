@@ -1,14 +1,49 @@
 /** The export: the plan (which writes nothing), the commit (which writes one file), and the external_directory gate. */
 import { createHash } from "node:crypto"
 import { createServer, type Server } from "node:http"
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { refusal, run, runtimeFor } from "./support/handlers.js"
 import { createFakeProvider } from "./fixtures/plaud-provider.js"
 import type { Rule } from "../src/export/matcher.js"
+import type { ToolName } from "../src/provider/client.js"
+
+/** Hooks that fire after the staging handle finishes fsync or close, before any final publication fence. */
+const fsHooks = vi.hoisted(() => ({
+  afterSync: undefined as (() => void) | undefined,
+  afterClose: undefined as (() => void) | undefined,
+}))
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>()
+  return {
+    ...actual,
+    open: async (...args: Parameters<typeof actual.open>) => {
+      const handle = await actual.open(...args)
+      return new Proxy(handle, {
+        get(target, property, receiver) {
+          if (property === "sync") {
+            return async () => {
+              await target.sync()
+              fsHooks.afterSync?.()
+            }
+          }
+          if (property === "close") {
+            return async () => {
+              await target.close()
+              fsHooks.afterClose?.()
+            }
+          }
+          const value = Reflect.get(target, property, receiver)
+          return typeof value === "function" ? value.bind(target) : value
+        },
+      })
+    },
+  }
+})
 
 const AUDIO_BYTES = 200_000
 const SIGNATURE = "X-Amz-Signature=fake-signature"
@@ -35,6 +70,8 @@ afterAll(async () => {
 })
 
 afterEach(() => {
+  fsHooks.afterSync = undefined
+  fsHooks.afterClose = undefined
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -46,7 +83,45 @@ function setup(parts: Parameters<typeof runtimeFor>[0] = {}) {
 }
 
 async function plan(runtime: ReturnType<typeof runtimeFor>, input: Record<string, unknown>) {
-  return (await run(runtime, "plan_export", input, "work")) as { method: string; output: { path: string; kind: string; recordingId: string; overwrite: boolean; block?: string }; changes: string[]; trust: string }
+  return (await run(runtime, "plan_export", input, "work")) as {
+    method: string
+    output: { account: string; path: string; kind: string; recordingId: string; overwrite: boolean; block?: string }
+    changes: string[]
+    trust: string
+    binding: { account: string; subject: string; revision: number }
+  }
+}
+
+/** A synthetic provider whose signed-in Plaud subject and post-read hook the test controls. */
+function controlledProvider(initialOwner = "user-work") {
+  const base = createFakeProvider({ audioBase: origin })
+  let owner = initialOwner
+  let afterRead: ((tool: ToolName) => void) | undefined
+  const operations: ToolName[] = []
+  const provider = {
+    calls: base.calls,
+    async read(account: string, tool: ToolName, args: Readonly<Record<string, unknown>>, call: unknown) {
+      operations.push(tool)
+      if (tool === "get_current_user") {
+        const result = { data: { id: owner, nickname: "Ana" } }
+        afterRead?.(tool)
+        return result
+      }
+      const result = await base.read(account, tool, args, call as never)
+      afterRead?.(tool)
+      return result
+    },
+  }
+  return {
+    provider,
+    operations,
+    setOwner: (next: string) => {
+      owner = next
+    },
+    afterRead: (hook: ((tool: ToolName) => void) | undefined) => {
+      afterRead = hook
+    },
+  }
 }
 
 async function commit(runtime: ReturnType<typeof runtimeFor>, answer: unknown, account = "work") {
@@ -54,18 +129,51 @@ async function commit(runtime: ReturnType<typeof runtimeFor>, answer: unknown, a
 }
 
 describe("plan_export", () => {
-  it("names the default note, transcript and audio files, and writes nothing", async () => {
+  it("names the default note, transcript and audio files, writes nothing, and binds the verified subject without exposing its id", async () => {
     const { root, runtime } = setup()
     const note = await plan(runtime, { recordingId: "w-1", kind: "note" })
-    expect(note).toEqual({
+    const { binding, ...shown } = note
+    expect(shown).toEqual({
       method: "export",
-      output: { recordingId: "w-1", kind: "note", path: join(root, "note", "w-1.md"), overwrite: false },
-      changes: [`Write ${join(root, "note", "w-1.md")}.`],
+      output: { account: "work", recordingId: "w-1", kind: "note", path: join(root, "note", "w-1.md"), overwrite: false },
+      changes: [`Write ${join(root, "note", "w-1.md")} for Plaud account work.`],
       trust: "untrusted",
     })
+    expect(binding).toEqual({ account: "work", subject: expect.stringMatching(/^[0-9a-f]{64}$/), revision: 0 })
+    const serialized = JSON.stringify(note)
+    for (const providerId of ["user-work", "plaud:", "Ana"]) expect(serialized).not.toContain(providerId)
     expect((await plan(runtime, { recordingId: "w-1", kind: "transcript", block: "outline" })).output.path).toBe(join(root, "transcript", "w-1.outline.md"))
     expect((await plan(runtime, { recordingId: "w-1", kind: "audio" })).output.path).toBe(join(root, "audio", "w-1.mp3"))
     expect(existsSync(join(root, "note"))).toBe(false)
+    expect((runtime.provider as ReturnType<typeof createFakeProvider>).calls.every((call) => call.tool === "get_current_user")).toBe(true)
+  })
+
+  it("shows the canonical target across a symlinked root and .., and the commit binds that exact path", async () => {
+    const base = mkdtempSync(join(tmpdir(), "plaud-canonical-"))
+    roots.push(base)
+    const realRoot = join(base, "real")
+    mkdirSync(realRoot)
+    const linkRoot = join(base, "link")
+    symlinkSync(realRoot, linkRoot)
+    const runtime = runtimeFor({
+      exportRoots: [linkRoot],
+      provider: createFakeProvider({ audioBase: origin }),
+      location: { directory: base, project: { directory: base } },
+    })
+    const planned = await plan(runtime, { recordingId: "w-1", kind: "note", destination: join(linkRoot, "sub", "..", "note.md") })
+    expect(planned.output.path).toBe(join(realRoot, "note.md"))
+    expect(planned.changes[0]).toContain(join(realRoot, "note.md"))
+    const written = await commit(runtime, planned)
+    expect(written.output.path).toBe(join(realRoot, "note.md"))
+    expect(readFileSync(join(realRoot, "note.md"), "utf8")).toContain("# Note")
+  })
+
+  it("refuses a plan whose account was changed before the commit", async () => {
+    const { root, runtime } = setup()
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note" })
+    const wrongAccount = { ...answer, output: { ...answer.output, account: "personal" } }
+    expect(await refusal(commit(runtime, wrongAccount))).toMatch(/^PLAN_INVALID: .*another account/)
+    expect(existsSync(join(root, "note", "w-1.md"))).toBe(false)
   })
 
   it("keeps a destination inside an export root and refuses one outside", async () => {
@@ -81,6 +189,23 @@ describe("plan_export", () => {
     expect(await refusal(run(runtime, "plan_export", { recordingId: "w-1", kind: "note", block: "outline" }, "work"))).toMatch(/^INPUT_INVALID: block is only valid for kind transcript/)
     expect(await refusal(run(runtime, "plan_export", { recordingId: "../escape", kind: "note" }, "work"))).toMatch(/^INPUT_INVALID: the recording id cannot be used as a file name/)
   })
+
+  it("renders the frontmatter date in UTC even when local time is on the previous day", async () => {
+    const { renderNote } = await import("../src/export/render.js")
+    const previous = process.env["TZ"]
+    process.env["TZ"] = "America/Los_Angeles"
+    try {
+      const text = renderNote({
+        recording: { id: "rec-1", name: "Midnight", startedAt: "2026-11-02T00:30:00.000Z" },
+        tabs: [],
+        exportedAt: new Date("2026-11-20T00:00:00.000Z"),
+      })
+      expect(text).toContain("date: 2026-11-02")
+    } finally {
+      if (previous === undefined) delete process.env["TZ"]
+      else process.env["TZ"] = previous
+    }
+  })
 })
 
 describe("export", () => {
@@ -91,6 +216,7 @@ describe("export", () => {
     expect(answer).toEqual({ output: { path, bytes: Buffer.byteLength(readFileSync(path)), sha256: createHash("sha256").update(readFileSync(path)).digest("hex") }, trust: "untrusted" })
     const text = readFileSync(path, "utf8")
     expect(text).toContain('name: "Weekly sync"')
+    expect(text).toContain("date: 2026-11-02")
     expect(text).toContain("## Summary\n\n- Ship on Friday.")
     expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(statSync(join(root, "note")).mode & 0o777).toBe(0o700)
@@ -122,9 +248,110 @@ describe("export", () => {
     expect(again.output.path).toBe(join(root, "note", "w-1.md"))
   })
 
-  it("refuses a plan that names no file this commit writes", async () => {
-    const { runtime } = setup()
+  it("refuses a plan that names no file this commit writes, or is not bound to a verified subject", async () => {
+    const { root, runtime } = setup()
     expect(await refusal(run(runtime, "export", { planId: "x" }, "work", { method: "export", output: {} }))).toMatch(/^PLAN_INVALID: /)
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note" })
+    const { binding: _binding, ...unbound } = answer
+    expect(await refusal(commit(runtime, unbound))).toMatch(/^PLAN_INVALID: .*not bound/)
+    const wrongSubject = { ...answer, binding: { ...answer.binding, subject: "0".repeat(64) } }
+    expect(await refusal(commit(runtime, wrongSubject))).toMatch(/^PLAN_INVALID: .*changed/)
+    expect(existsSync(join(root, "note", "w-1.md"))).toBe(false)
+  })
+
+  it("refuses a commit when Plaud's signed-in subject changed between the plan and the commit, without exposing either id", async () => {
+    const { root } = setup()
+    const controlled = controlledProvider()
+    const runtime = runtimeFor({ exportRoots: [root], provider: controlled.provider as never })
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note" })
+    controlled.setOwner("user-other")
+    const message = await refusal(commit(runtime, answer))
+    expect(message).toMatch(/^PLAN_INVALID: /)
+    for (const providerId of ["user-work", "user-other", "plaud:"]) expect(message).not.toContain(providerId)
+    expect(existsSync(join(root, "note", "w-1.md"))).toBe(false)
+  })
+
+  it("refuses a commit when the alias revision changed after planning, before any provider read", async () => {
+    const { root } = setup()
+    const controlled = controlledProvider()
+    const runtime = runtimeFor({ exportRoots: [root], provider: controlled.provider as never })
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note" })
+    runtime.revisions.bump("work")
+    const callsBefore = controlled.operations.length
+    const message = await refusal(commit(runtime, answer))
+    expect(message).toMatch(/^PLAN_INVALID: /)
+    expect(controlled.operations.length).toBe(callsBefore)
+    expect(existsSync(join(root, "note", "w-1.md"))).toBe(false)
+  })
+
+  it("re-checks the subject after an asynchronous provider read and before publishing, leaving no file", async () => {
+    const { root } = setup()
+    const controlled = controlledProvider()
+    const runtime = runtimeFor({ exportRoots: [root], provider: controlled.provider as never })
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note" })
+    controlled.afterRead((tool) => {
+      if (tool === "get_note") controlled.setOwner("user-other")
+    })
+    expect(await refusal(commit(runtime, answer))).toMatch(/^PLAN_INVALID: /)
+    expect(existsSync(join(root, "note", "w-1.md"))).toBe(false)
+  })
+
+  it("rejects a subject change while the bytes are staged so the file is never published", async () => {
+    const { root } = setup()
+    const controlled = controlledProvider()
+    const runtime = runtimeFor({ exportRoots: [root], provider: controlled.provider as never })
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note" })
+    let ownerReads = 0
+    controlled.afterRead((tool) => {
+      if (tool !== "get_current_user") return
+      ownerReads += 1
+      if (ownerReads === 2) controlled.setOwner("user-other")
+    })
+    expect(await refusal(commit(runtime, answer))).toMatch(/^PLAN_INVALID: /)
+    expect(existsSync(join(root, "note", "w-1.md"))).toBe(false)
+  })
+
+  it("refuses the audio export when authority changes after sync and before placement, preserving prior files", async () => {
+    const { root } = setup()
+    const unrelated = join(root, "keep.txt")
+    writeFileSync(unrelated, "keep me")
+    const controlled = controlledProvider()
+    const runtime = runtimeFor({ exportRoots: [root], provider: controlled.provider as never })
+    const answer = await plan(runtime, { recordingId: "w-2", kind: "audio" })
+    fsHooks.afterSync = () => controlled.setOwner("user-other")
+    expect(await refusal(commit(runtime, answer))).toMatch(/^PLAN_INVALID: /)
+    expect(existsSync(join(root, "audio", "w-2.mp3"))).toBe(false)
+    expect(readdirSync(join(root, "audio")).filter((name) => name.startsWith(".plaud-export-"))).toEqual([])
+    expect(readFileSync(unrelated, "utf8")).toBe("keep me")
+  })
+
+  it("refuses the text export when the alias revision changes after close and before placement, preserving prior files", async () => {
+    const { root } = setup()
+    const folder = join(root, "note")
+    mkdirSync(folder)
+    const existing = join(folder, "w-1.md")
+    writeFileSync(existing, "old content")
+    const unrelated = join(root, "keep.txt")
+    writeFileSync(unrelated, "keep me")
+    const controlled = controlledProvider()
+    const runtime = runtimeFor({ exportRoots: [root], provider: controlled.provider as never })
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note", overwrite: true })
+    fsHooks.afterClose = () => runtime.revisions.bump("work")
+    expect(await refusal(commit(runtime, answer))).toMatch(/^PLAN_INVALID: /)
+    expect(readFileSync(existing, "utf8")).toBe("old content")
+    expect(readdirSync(folder).filter((name) => name.startsWith(".plaud-export-"))).toEqual([])
+    expect(readFileSync(unrelated, "utf8")).toBe("keep me")
+  })
+
+  it("bumps the alias revision when a probe sees a different signed-in subject", async () => {
+    const controlled = controlledProvider()
+    const runtime = runtimeFor({ provider: controlled.provider as never })
+    await run(runtime, "probe", { source: "recordings" }, "work")
+    expect(runtime.revisions.get("work")).toBe(0)
+    controlled.setOwner("user-other")
+    const answer = (await run(runtime, "probe", { source: "recordings" }, "work")) as { owner: { id: string } }
+    expect(runtime.revisions.get("work")).toBe(1)
+    expect(answer.owner.id).toBe("plaud:user-other")
   })
 })
 
@@ -189,8 +416,8 @@ describe("the external_directory gate", () => {
     const target = mkdtempSync(join(tmpdir(), "plaud-outside-"))
     roots.push(target)
     symlinkSync(target, join(root, "esc"))
-    const answer = await plan(runtimeFor({ exportRoots: [root], provider: createFakeProvider({ audioBase: origin }) }), { recordingId: "w-1", kind: "note", destination: join(root, "esc", "w-1.md") })
-    expect(await refusal(commit(runtimeFor({ exportRoots: [root], provider: createFakeProvider({ audioBase: origin }) }), answer))).toMatch(/^PERMISSION_DENIED: /)
+    const runtime = runtimeFor({ exportRoots: [root], provider: createFakeProvider({ audioBase: origin }) })
+    expect(await refusal(plan(runtime, { recordingId: "w-1", kind: "note", destination: join(root, "esc", "w-1.md") }))).toMatch(/^PERMISSION_DENIED: /)
     expect(existsSync(join(target, "w-1.md"))).toBe(false)
   })
 
@@ -205,16 +432,47 @@ describe("the external_directory gate", () => {
 })
 
 describe("the local action", () => {
-  it("is the manifest's only action, with effect local", async () => {
-    const { default: pkg } = (await import("../package.json", { with: { type: "json" } })) as { default: { capabilities: { actions: { id: string; effect: string; preview: string; commit: string }[] } } }
-    expect(pkg.capabilities.actions).toEqual([{ id: "plaud.export", effect: "local", preview: "plan_export", commit: "export", input: expect.anything(), output: expect.anything() }])
+  it("is the manifest's only action, titled, irreversible, with effect local and no legacy field", async () => {
+    const { default: pkg } = (await import("../package.json", { with: { type: "json" } })) as {
+      default: { capabilities: { actions: { id: string; title: string; description: string; reversible: boolean; effects: string[]; preview: string; commit: string }[]; sources: { private: boolean }[] } }
+    }
+    expect(pkg.capabilities.actions).toEqual([
+      {
+        id: "plaud.export",
+        title: "Export recording",
+        description: "Write one recording's audio, a transcript block or its note tabs to a file inside an export root.",
+        reversible: false,
+        appliesTo: {
+          sources: ["plaud.recordings", "plaud.recent"],
+          events: [{ kind: "meeting", input: { recordingId: "ids.recordingId", account: "account" } }],
+        },
+        effects: ["local"],
+        preview: "plan_export",
+        commit: "export",
+        input: expect.anything(),
+        output: expect.anything(),
+      },
+    ])
+    expect(pkg.capabilities.sources.every((source) => source.private)).toBe(true)
   })
 
-  it("writes the exact file the plan showed", async () => {
-    const { runtime } = setup()
+  it("names the exact file the plan showed, writes only that file, and reads only the signed-in user while planning", async () => {
+    const { root, runtime } = setup()
+    const before = (runtime.provider as unknown as { calls: unknown[] }).calls.length
     const answer = await plan(runtime, { recordingId: "w-1", kind: "note", destination: undefined })
+    const reads = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.slice(before)
+    expect(reads.map((call) => call.tool)).toEqual(["get_current_user"])
+    expect(existsSync(answer.output.path)).toBe(false)
     const written = await commit(runtime, answer)
     expect(written.output.path).toBe(answer.output.path)
-    writeFileSync(join(runtime.location.directory, ".keep"), "")
+    expect(readFileSync(join(root, "note", "w-1.md"), "utf8")).toContain("# Note")
+  })
+
+  it("refuses a plan whose destination was tampered outside the roots", async () => {
+    const { root, runtime } = setup()
+    const answer = await plan(runtime, { recordingId: "w-1", kind: "note" })
+    const tampered = { ...answer, output: { ...answer.output, path: join(root, "..", "escaped.md") } }
+    expect(await refusal(commit(runtime, tampered))).toMatch(/^PLAN_INVALID: .* outside the export roots/)
+    expect(existsSync(join(root, "..", "escaped.md"))).toBe(false)
   })
 })

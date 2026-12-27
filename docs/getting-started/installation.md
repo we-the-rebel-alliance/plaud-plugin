@@ -1,15 +1,15 @@
 # Installation
 
-You need OpenCode `>=2.5.1 <2.7.0`, the plugin's tested range. Nothing else: the plugin has no runtime dependency, and
-the built entry is committed, so the install needs no build step.
+You need OpenCode `2.6.7`, the exact supported and recommended release for this beta. Nothing else: the plugin has no
+runtime dependency, and the built entry is committed, so the install needs no build step.
 
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.7
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta
 ```
 
-The tag is the release you install. `v0.0.5` is the latest release.
+`v0.0.0-beta` is a beta release for OpenCode 2.6.7. Later releases use `v<version>` matching `package.json`.
 
 ## Sign in
 
@@ -29,7 +29,7 @@ One alias per Plaud account, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.7",
+      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta",
       "options": {
         "accounts": {
           "default": {},
@@ -54,8 +54,8 @@ Ask OpenCode for the plugin's status, or call it in Code Mode:
 await tools.plaud.status()
 ```
 
-Every account's state is one line. An account that needs a new sign-in reads `needs_sign_in` and names the server to
-choose in `/mcps`.
+Every account's state is one line. An account that needs a new sign-in reads `needs_sign_in` and names the account
+alias to sign in for in `/mcps`.
 
 ## Next
 

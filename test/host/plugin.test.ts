@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { Rpc } from "@opencode/plugin/rpc"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { manifest } from "../../src/manifest.js"
-import { PLUGIN_ID, REPO, startHost, type Harness } from "./harness.js"
+import { PLUGIN_ID, startHost, type Harness } from "./harness.js"
 import { policy } from "./policy.js"
 
 /**
@@ -13,7 +13,7 @@ import { policy } from "./policy.js"
  * root (which is outside the project) and deny nothing.
  */
 
-const EXPORT = { action: "plaud.export", resources: ["work:get_file", "work:get_note", "work:get_transcript"] }
+const EXPORT = { action: "plaud.export", resources: ["work:get_current_user", "work:get_file", "work:get_note", "work:get_transcript"] }
 const FILES = (dir: string): string[] =>
   existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)).sort() : []
 const SHA = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex")
@@ -52,8 +52,8 @@ afterAll(async () => {
 })
 
 describe("activation and registration", () => {
-  it("loads from the package as a local plugin under the name plaud", () => {
-    expect(host.plugin).toMatchObject({ id: PLUGIN_ID, source: { type: "local", path: REPO }, state: { status: "active" } })
+  it("loads from the built package through a local trusted loader under the name plaud", () => {
+    expect(host.plugin).toMatchObject({ id: PLUGIN_ID, source: { type: "local", path: host.pluginPath }, state: { status: "active" } })
   })
 
   it("registers plaud-work and plaud-personal on the url option, and leaves another server alone", async () => {
@@ -65,12 +65,12 @@ describe("activation and registration", () => {
     })
   })
 
-  it("registers no command, so the pre-4b /plaud-status has no new counterpart", async () => {
+  it("registers no command of its own", async () => {
     const { data } = await host.opencode.command.list({ location: host.location })
     expect(data.filter((command) => command.name.startsWith("plaud"))).toEqual([])
   })
 
-  it("adds no agent of its own, like v0.0.9", async () => {
+  it("adds no agent of its own", async () => {
     const { data } = await host.opencode.agent.list({ location: host.location })
     expect(data.filter((agent) => agent.id.startsWith("plaud"))).toEqual([])
   })
@@ -120,8 +120,8 @@ describe("doors", () => {
     expect(read.map((call) => call.arguments)).toEqual([{}, {}])
     expect(status).toMatchObject({
       name: "plaud",
-      version: "0.0.7",
-      host: { version: host.sdkVersion, range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] },
+      version: "0.0.0-beta",
+      host: { version: host.sdkVersion, range: "2.6.7", tested: [] },
       state: "ready",
       accounts: [
         { alias: "work", state: "ready", owner: { id: "plaud:user-1", label: "Fixture" } },
@@ -179,19 +179,56 @@ describe("access", () => {
     expect(readFileSync(path, "utf8")).toContain("# Note")
   })
 
-  it("refuses an export whose external_directory rule denies the folder, and asks nobody", async () => {
+  it("replays a completed plan without reading Plaud or writing again", async () => {
+    const sessionID = await host.session()
+    const path = join(host.exportRoot, "replay", "note.md")
+    const plan = (await host.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note", destination: path }, "build")) as { result: { output: { planId: string } } }
+    const first = host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+    await host.opencode.permission.reply({ sessionID, requestID: (await host.asked(sessionID)).id, decision: "once" })
+    const firstAnswer = await first
+    expect(firstAnswer).toMatchObject({ ok: true, result: { output: { output: { path, sha256: SHA(path) } } } })
+    const calls = host.fake.calls.length
+    const second = host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+    const ask = await host.asked(sessionID)
+    await host.opencode.permission.reply({ sessionID, requestID: ask.id, decision: "once" })
+    expect(await second).toEqual(firstAnswer)
+    expect(host.fake.calls.length).toBe(calls)
+  })
+
+  it("refuses a commit that names another account, and writes nothing", async () => {
+    const sessionID = await host.session()
+    const path = join(host.exportRoot, "wrong-account", "note.md")
+    const plan = (await host.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note", destination: path }, "build")) as { result: { output: { planId: string } } }
+    expect(await host.call(sessionID, "plaud_export", { planId: plan.result.output.planId, account: "personal" }, "build")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("PLAN_INVALID"),
+    })
+    expect(await host.pending(sessionID)).toBe(0)
+    expect(existsSync(path)).toBe(false)
+    // The unreviewed plan was not consumed: the same planId still commits as the account that planned it.
+    const running = host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+    await host.opencode.permission.reply({ sessionID, requestID: (await host.asked(sessionID)).id, decision: "once" })
+    expect(await running).toMatchObject({ ok: true, result: { output: { output: { path } } } })
+  })
+
+  it("refuses an export whose external_directory rule denies the folder, and writes nothing", async () => {
     const sessionID = (await host.opencode.sessions.create({ agent: "build", location: host.location, permissions: [{ action: "external_directory", resource: join(host.exportRoot, "denied", "*"), effect: "deny" }, { action: "plaud.export", resource: "*", effect: "allow" }] })).id
     const plan = (await host.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note", destination: join(host.exportRoot, "denied", "note.md") }, "build")) as { result: { output: { planId: string } } }
-    expect(await host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED") })
+    const running = host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+    await host.opencode.permission.reply({ sessionID, requestID: (await host.asked(sessionID)).id, decision: "once" })
+    expect(await running).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED") })
     expect(await host.pending(sessionID)).toBe(0)
     expect(existsSync(join(host.exportRoot, "denied", "note.md"))).toBe(false)
   })
 
-  it("fails closed on an external_directory ask, with no prompt", async () => {
+  it("fails closed on an external_directory ask without waiting on it", async () => {
     const sessionID = (await host.opencode.sessions.create({ agent: "build", location: host.location, permissions: [{ action: "external_directory", resource: join(host.exportRoot, "maybe", "*"), effect: "ask" }, { action: "plaud.export", resource: "*", effect: "allow" }] })).id
     const plan = (await host.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note", destination: join(host.exportRoot, "maybe", "note.md") }, "build")) as { result: { output: { planId: string } } }
-    expect(await host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED") })
+    const running = host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+    await host.opencode.permission.reply({ sessionID, requestID: (await host.asked(sessionID)).id, decision: "once" })
+    expect(await running).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED") })
     expect(await host.pending(sessionID)).toBe(0)
+    expect(existsSync(join(host.exportRoot, "maybe", "note.md"))).toBe(false)
   })
 
   it("is not stopped by a policy plugin's permission.evaluate hook, the documented hole", async () => {
@@ -204,9 +241,14 @@ describe("access", () => {
       await guarded.until("the Plaud tools", async () => ((await guarded.tools()).some((tool) => tool.id === "plaud-work_list_files") ? true : undefined))
       const sessionID = await guarded.session()
       const plan = (await guarded.call(sessionID, "plaud_plan_export", { recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string } } }
-      // The hook denies every external_directory evaluation; the export's own gate reads the agent's and session's rules
-      // only, so it writes. docs/security.md states the hole; a deny in the rules themselves still refuses.
-      expect(await guarded.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: true })
+      // The export asks for confirmation even at access all; answer that ask. The hook denies every external_directory
+      // evaluation; the export's own gate reads the agent's and session's rules only, so it writes. docs/security.md
+      // states the hole; a deny in the rules themselves still refuses.
+      const running = guarded.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+      const ask = await guarded.asked(sessionID)
+      expect(ask).toMatchObject(EXPORT)
+      await guarded.opencode.permission.reply({ sessionID, requestID: ask.id, decision: "once" })
+      expect(await running).toMatchObject({ ok: true })
     } finally {
       await guarded.close()
     }
@@ -219,7 +261,11 @@ describe("access", () => {
     expect(pending.effect).toBe("ask")
     await host.opencode.permission.reply({ sessionID, requestID: pending.id, decision: "always" })
     const plan = (await host.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note", destination: join(folder, "note.md") }, "build")) as { result: { output: { planId: string } } }
-    expect(await host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED") })
+    const running = host.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+    await host.opencode.permission.reply({ sessionID, requestID: (await host.asked(sessionID)).id, decision: "once" })
+    expect(await running).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED") })
+    expect(await host.pending(sessionID)).toBe(0)
+    expect(existsSync(join(folder, "note.md"))).toBe(false)
   })
 })
 
@@ -236,14 +282,37 @@ describe("Code Mode", () => {
 })
 
 describe("other access levels", () => {
-  it("runs the export without asking at access all", async () => {
+  it("runs reads without asking at access all, and asks before the export", async () => {
     const all = await startHost({ options: { accounts: { work: {} }, access: "all" }, config: { permissions: [{ action: "external_directory", resource: "*", effect: "allow" }] } })
     try {
       await all.until("the Plaud tools", async () => ((await all.tools()).some((tool) => tool.id === "plaud-work_list_files") ? true : undefined))
       const sessionID = await all.session()
-      const plan = (await all.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string; output: { path: string } } } }
-      expect(await all.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: true, result: { output: { output: { path: plan.result.output.output.path } } } })
+      expect(await all.call(sessionID, "plaud_recent", { account: "work" }, "build")).toMatchObject({ ok: true })
       expect(await all.pending(sessionID)).toBe(0)
+      const plan = (await all.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string; output: { path: string } } } }
+      const running = all.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+      const ask = await all.asked(sessionID)
+      expect(ask).toMatchObject(EXPORT)
+      await all.opencode.permission.reply({ sessionID, requestID: ask.id, decision: "once" })
+      expect(await running).toMatchObject({ ok: true, result: { output: { output: { path: plan.result.output.output.path } } } })
+      expect(await all.pending(sessionID)).toBe(0)
+    } finally {
+      await all.close()
+    }
+  })
+
+  it("does not write when the export's ask at access all is declined", async () => {
+    const all = await startHost({ options: { accounts: { work: {} }, access: "all" }, config: { permissions: [{ action: "external_directory", resource: "*", effect: "allow" }] } })
+    try {
+      await all.until("the Plaud tools", async () => ((await all.tools()).some((tool) => tool.id === "plaud-work_list_files") ? true : undefined))
+      const sessionID = await all.session()
+      const before = FILES(all.exportRoot)
+      const plan = (await all.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string; output: { path: string } } } }
+      const running = all.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
+      const ask = await all.asked(sessionID)
+      await all.opencode.permission.reply({ sessionID, requestID: ask.id, decision: "reject" })
+      expect(await running).toMatchObject({ ok: false })
+      expect(FILES(all.exportRoot)).toEqual(before)
     } finally {
       await all.close()
     }
@@ -255,7 +324,7 @@ describe("other access levels", () => {
       await readOnly.until("the Plaud tools", async () => ((await readOnly.tools()).some((tool) => tool.id === "plaud-work_list_files") ? true : undefined))
       const sessionID = await readOnly.session()
       const plan = (await readOnly.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string } } }
-      expect(await readOnly.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("Permission denied: plaud.export") })
+      expect(await readOnly.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED: plaud.export") })
       expect(await readOnly.pending(sessionID)).toBe(0)
     } finally {
       await readOnly.close()

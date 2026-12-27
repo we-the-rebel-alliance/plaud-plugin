@@ -15,7 +15,7 @@ export interface RecordingMeta {
 /** Recording metadata for an export's frontmatter. Only the object shape is required. */
 export function recordingMeta(payload: unknown, recordingId: string): RecordingMeta {
   if (!isRecord(payload)) unreadable(`a recording`)
-  const createdAt = iso(payload["created_at"]) ?? iso(payload["start_at"])
+  const createdAt = iso(payload["created_at"])
   const startedAt = iso(payload["start_at"])
   const durationMs = milliseconds(payload["duration"])
   return {

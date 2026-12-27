@@ -35,6 +35,10 @@ describe("readSkills", () => {
       assert.ok(skill.description.trim() !== "", skill.id)
       assert.ok(![">", "|", ">-", "|-", ">+", "|+"].includes(skill.description.trim()), skill.id)
       assert.ok(skill.description.length <= 300, `${skill.id} description is ${skill.description.length} characters`)
+      for (const text of [skill.description, skill.content]) {
+        assert.ok(!/https?:\/\/\S*[?&]/i.test(text), `${skill.id} holds a URL with a query string`)
+        assert.ok(!/[?&](?:X-Amz-|Signature|Credential|token|key|secret)=/i.test(text), `${skill.id} holds a query credential`)
+      }
     }
   })
 

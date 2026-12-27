@@ -20,18 +20,25 @@ read `status`; a failed or disabled server is an `error` there with a one-line r
 ## An export says `PERMISSION_DENIED`
 
 The destination is outside `exportRoots`, or it is outside the project and the agent's or the session's
-`external_directory` rules do not allow it. Add the folder to the rules or to `exportRoots`. An ask is a refusal, so no
-prompt appears.
+`external_directory` rules do not allow it. Choose a folder inside `exportRoots`, or add the folder to both
+`exportRoots` and the rules. An ask is a refusal, so no prompt appears.
 
 ## An export says `INPUT_INVALID`
 
-A file already exists at the destination and the plan did not say `overwrite: true`, or the destination is a folder or
-an export root itself. Plan again with the flag, or name another file.
+A file already exists at the destination and the plan did not say `overwrite: true`, the destination is relative, a
+folder or an export root itself, `block` was given for another kind, or the recording id cannot be a file name. Plan
+again with the flag, or name another file and valid input.
+
+## An export says `PLAN_INVALID` for a changed sign-in
+
+The plan is bound to Plaud's exact verified signed-in subject and the alias revision. If the alias is re-signed-in,
+its credential is switched or revoked, or its verified owner changes before the commit publishes the file, plan the
+export again for the current sign-in. The provider id is never shown in the plan or the refusal.
 
 ## `events_list` says `UNAVAILABLE` and names a probe
 
 A page names its account's owner, and the plugin keeps the owner only after a `probe` or a `status` read. Call
-`probe` for that account after a restart, then list again.
+`probe` for that account after a restart, or read `status`, then list again.
 
 ## A cursor is refused
 
@@ -41,10 +48,22 @@ silently.
 
 `CURSOR_EXPIRED` means Plaud no longer keeps the history the cursor names. Read again from the oldest date you need.
 
+## A page carries a gap
+
+`gap: { reason: "expired", since }` means a recording reached Plaud after the cursor passed it and later than the
+lookback. `gap: { reason: "window-truncated", since }` means history older than this page's re-read window was not
+checked for late uploads. In both cases report the gap and read again from `since` before treating that history as
+complete.
+
+## `recent` notes that there may be more recordings
+
+Plaud repeated a page, or the read stopped after 5 requests. The list holds what was read, so newer or older
+recordings may be missing. Use `events_list` for a complete read.
+
 ## `HOST_UNTESTED`
 
-OpenCode is outside the plugin's tested range `>=2.5.1 <2.7.0`. Install a supported release, or set `allowUntestedHost`
-to start anyway. A host nobody tested may work; nobody promised it.
+OpenCode is not `2.6.7`, the supported release for this beta. The plugin still starts and reports untested status;
+install `2.6.7` to run the supported release.
 
 ## A title is missing from a page
 

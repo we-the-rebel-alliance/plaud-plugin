@@ -18,7 +18,9 @@ the automation's state.
    are never delivered, and the cursor has moved past them.
 4. Read again on the suggested cadence. `more: true` means another page is ready now, not that the source is done.
 5. When a page carries `gap: { reason: "expired", since }`, a recording reached Plaud more than two weeks after it
-   started: report the gap and read again from `since`, rather than inventing the missing recordings.
+   started: report the gap and read again from `since`, rather than inventing the missing recordings. When a page
+   carries `gap: { reason: "window-truncated", since }`, history older than the page's re-read window was not checked
+   for late uploads: report that the history is unverified and read again from `since` before treating it as complete.
 
 ```ts
 // The automation's state holds one cursor per account.

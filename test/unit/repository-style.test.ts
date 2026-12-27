@@ -99,7 +99,7 @@ describe("the README", () => {
   })
 
   test("installs a release, never a branch", () => {
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.7")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta")
     expect(readme).not.toContain("plaud-plugin#master")
   })
 })
@@ -202,8 +202,8 @@ describe("the contract pin", () => {
 
   test("pins a released tag over git+https, and the lockfile resolves its commit", () => {
     expect(pin).toMatch(/^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
-    expect(tag).toBe("v0.0.0-beta")
-    expect(commit).toBe("06404083bb6a9f201e05c95410afefcbee0ca570")
+    expect(tag).toBe("v0.0.0-beta.1")
+    expect(commit).toBe("db6f0b6c3d407022e0ec8527df9063589a33fc10")
     expect(lock.packages?.[""]?.devDependencies?.[NAME]).toBe(pin)
     expect(entry?.version).toBe(tag.slice(1))
     expect(entry?.resolved).toMatch(new RegExp(`^git\\+https://github\\.com/we-the-rebel-alliance/plugin-contract\\.git#${commit}$`))
@@ -219,13 +219,14 @@ describe("the contract pin", () => {
     expect(read("NOTICE")).toContain(`## ${NAME} ${tag.slice(1)} (MIT)`)
   })
 
-  test("carries the release it names: the package version and the OpenCode host it runs on", () => {
+  test("carries the beta version and the exact OpenCode host it runs on", () => {
     const pkg = JSON.parse(read("package.json")) as {
       readonly version: string
-      readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
+      readonly capabilities: { readonly version: number; readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
     }
-    expect(pkg.version).toBe("0.0.7")
-    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
+    expect(pkg.version).toBe("0.0.0-beta")
+    expect(pkg.capabilities.version).toBe(2)
+    expect(pkg.capabilities.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
   })
 })
 
@@ -239,7 +240,7 @@ describe("CI", () => {
 
   test("calls the org's plugin CI on boxd-public, on a pull request, master and the merge queue", () => {
     expect(jobs["plugin"]?.uses).toBe(reusable("reusable-plugin-ci.yml"))
-    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
+    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.7" })
     expect(jobs["plugin"]?.steps).toBeUndefined()
     expect(Object.keys(workflow.on ?? {}).sort()).toEqual(["merge_group", "pull_request", "push"])
     expect(workflow.concurrency?.["group"]).toBe("ci-${{ github.workflow }}-${{ github.ref }}")

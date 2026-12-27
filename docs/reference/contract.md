@@ -21,26 +21,27 @@ owns.
 
 ## Publishes
 
-**Publishes:** the packed plugin tarball, the conformance report and the checksums, on each `vX.Y.Z` GitHub Release.
-Nothing is published to npm.
+**Publishes:** the packed plugin tarball, the conformance report and the checksums, on each `v<version>` GitHub
+Release. Nothing is published to npm.
 
 - `we-the-rebel-alliance-plaud-plugin-<version>.tgz` is the packed plugin. It carries `dist/index.js`, the OpenCode
-  server entry, the skills and the assets. Its `capabilities` manifest is version 1, and the plugin surface it
-  declares is plugin-contract v0.
-- `conformance.json` is `plugin-kit check --json`'s report of the T0 and T1 conformance suites on plugin-contract v0.
+  server entry, the skills and the assets. Its `capabilities` manifest is version 2, and the plugin surface it
+  declares is `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1.
+- `conformance.json` is `plugin-kit check --json`'s report of the T0 and T1 conformance suites on
+  `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1.
 - `SHA256SUMS` holds the SHA-256 of the tarball and the report.
 
-The release line is `vX.Y.Z`, and a consumer installs it by tag, never from `master`.
+`v0.0.0-beta` is a beta release for OpenCode 2.6.7; a consumer installs it by tag, never from `master`.
 
 ## Consumes
 
 **Consumes:** plugin-contract at its pinned version, OpenCode's public plugin API, and Plaud's hosted MCP server.
 
-- `@we-the-rebel-alliance/plugin-contract` at `v0.0.0-beta`. `package.json` pins the tag; `package-lock.json` pins commit
-  `06404083bb6a9f201e05c95410afefcbee0ca570`. Its runtime modules are inlined into `dist/index.js`, and its licence is
+- `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`. `package.json` pins the tag and `package-lock.json` resolves the same commit. Its runtime modules are inlined into `dist/index.js`, and its licence is
   in `NOTICE`.
-- OpenCode's public plugin API at `2.6.4`, through the `@opencode/*` packages. The plugin starts only on
-  `>=2.5.1 <2.7.0` unless `allowUntestedHost` is set.
+- OpenCode's public plugin API at `2.6.7`, through the `@opencode/*` packages. The supported release is
+  `2.6.7`, with `tested` empty; another release starts and reports untested status, and `allowUntestedHost` is accepted
+  and has no effect.
 - Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`. Plaud owns the server, its five tools and their payloads,
   and OpenCode holds each account's sign-in through `/mcps`. This repository pins the endpoint, not a vendor version.
 
@@ -51,7 +52,7 @@ The release line is `vX.Y.Z`, and a consumer installs it by tag, never from `mas
 The managed host in `app` installs the plugin from a release tag. A person installs it in their own OpenCode with:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta
 ```
 
 `deploy` does not run or pin this repository.

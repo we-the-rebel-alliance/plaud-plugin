@@ -48,7 +48,7 @@ one per alias.
 - Export a recording's audio, one transcript block or its note tabs as Markdown to a local file.
 - Preview the exact file before it is written: `plan_export` names the path, `export` writes it.
 - Keep several Plaud accounts apart, one per alias, each with its own MCP sign-in.
-- Use Plaud's own five MCP tools unchanged, and read an account's state with `status` and `probe`.
+- Use Plaud's own five MCP tools unchanged, and read an account's state with `status`, `probe` and `accounts_list`.
 
 ## Contract
 
@@ -56,32 +56,35 @@ one per alias.
   newest as a list, and export one recording's audio, transcript or note to a local file, one account per alias.
 - **Not for:** recording, transcribing, storing or managing Plaud's content and accounts; Plaud's app and hosted
   service own that. It is not another vendor's connector: each lives in its own `<vendor>-plugin` repository.
-- **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `vX.Y.Z` GitHub Release, with
-  its capabilities manifest at version 1; the `conformance.json` report for plugin-contract v0; and `SHA256SUMS`.
-  Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.0.0-beta`, pinned by tag and commit
-  `06404083bb6a9f201e05c95410afefcbee0ca570`; OpenCode's public plugin API `2.6.4`, tested `>=2.5.1 <2.7.0`; and
-  Plaud's hosted MCP server at `https://mcp.plaud.ai/mcp`.
+- **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `v<version>` GitHub Release,
+  with its capabilities manifest at version 2; the `conformance.json` report for `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1; and
+  `SHA256SUMS`. Nothing on npm.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.1, at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`
+  (`package-lock.json` resolves the same commit); OpenCode's public plugin API `2.6.7`, with OpenCode `2.6.7` the supported beta target and other
+  versions starting and reporting untested status, refusing only when a required API is missing; and Plaud's hosted
+  MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
-  `github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`; not `deploy`.
+  `github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta`; not `deploy`.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.1/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
 
 - **Plaud's own tools, unchanged.** Its five MCP tools pass through, declared as reads and covered by the plugin's
   access rules, per alias.
-- **A cursor that never invents an item.** The feed orders on `(timestamp, id)` and reports late recordings and an
-  expired lookback as a `gap`, so a consumer never fills one in.
+- **A cursor that never invents an item.** The feed orders on `(timestamp, id)` and reports late recordings and
+  unverified history as a `gap`, so a consumer never fills one in.
 - **One account per alias.** `plaud` for the default, `plaud-<alias>` for the others, each signed in through `/mcps`.
 - **One ceiling for everything.** `access` is `all`, `ask-changes` or `read-only`; every read runs at every level, and
-  the export asks or is refused.
+  the export always asks for confirmation or is refused.
 - **A plan, then a commit.** `plan_export` writes nothing and names the exact file; `export` takes only the plan id.
+- **Personal by default.** Both recording sources are private, the only action writes a local file, and nothing is
+  shared or sent to another person.
 - **The host's own matcher.** The export evaluates `external_directory` rules exactly as OpenCode does, and an ask is a
   refusal, so an unattended run never waits on a prompt.
 - **Provider text is data.** Every answer is marked `trust: "untrusted"`, a title that holds a secret is refused, and
@@ -91,17 +94,17 @@ The host chooses an available account method and verifies the selected account a
 ## 30-second start
 
 ```sh
-# Install the plugin at the release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.7
+# Install the plugin at the beta release tag.
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."
 opencode
 ```
 
-The export lands in `~/Plaud/transcript/` unless [`exportRoots`](docs/configuration.md) says otherwise. OpenCode
-`>=2.5.1 <2.7.0` is the tested range; another release is refused with `HOST_UNTESTED` unless `allowUntestedHost` is
-set.
+The export lands in `~/Plaud/transcript/` unless [`exportRoots`](docs/configuration.md) says otherwise.
+`v0.0.0-beta` is a beta release for OpenCode `2.6.7`; other releases start and report untested status, refusing only
+when a required API is missing. `allowUntestedHost` is accepted and has no effect.
 
 ## Documentation
 
@@ -128,8 +131,8 @@ The same pages are published at <https://we-the-rebel-alliance.github.io/plaud-p
 | `probe` | read | optional | `get_current_user` |
 | `events_list` | read | optional | `list_files` |
 | `recent` | read | optional | `list_files` |
-| `plan_export` | read | optional | none |
-| `export` | export | optional | `get_file`, `get_note`, `get_transcript` |
+| `plan_export` | read | optional | `get_current_user` |
+| `export` | export | optional | `get_current_user`, `get_file`, `get_note`, `get_transcript` |
 | `mcp:get_current_user` | read | none | none |
 | `mcp:get_file` | read | none | none |
 | `mcp:get_note` | read | none | none |
@@ -138,14 +141,14 @@ The same pages are published at <https://we-the-rebel-alliance.github.io/plaud-p
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `plaud.recordings` | events | `meeting` | `events_list` | free |
-| `plaud.recent` | snapshot | `list` | `recent` | free |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `plaud.recordings` | events | `meeting` | `events_list` | meeting | true | `list_files` | free |
+| `plaud.recent` | snapshot | `list` | `recent` | meeting | true | `list_files` | free |
 
 ### Actions
 
-| Action | Effect | Preview | Commit |
+| Action | Effects | Preview | Commit |
 |---|---|---|---|
 | `plaud.export` | local | `plan_export` | `export` |
 
@@ -202,10 +205,10 @@ contract pin; [Testing](docs/development/testing.md) has the projects.
 
 ## Release
 
-A release is a tag, not an npm package: `chore(release): prepare vX.Y.Z` in one pull request, then the owner pushes the
-tag. The release workflow checks that the tag is on `master` and names the version, and creates the GitHub Release with
-the packed tarball, the conformance report and `SHA256SUMS`. A consumer pins
-`github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z`. See [Release](docs/development/release.md).
+A release is an annotated tag `v<version>` on a green commit of `master`, which starts `release.yml`. It checks that the
+tag is on `master` and matches `package.json`, and creates the GitHub Release with the packed tarball, the conformance
+report and `SHA256SUMS`. `v0.0.0-beta` is a beta release for OpenCode 2.6.7; a consumer pins
+`github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta`. See [Release](docs/development/release.md).
 
 ## Licence
 

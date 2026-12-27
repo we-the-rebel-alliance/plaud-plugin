@@ -1,9 +1,42 @@
 # Changelog
 
-## Unreleased
+## 0.0.0-beta (2026-12-27)
 
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+- Bump the beta host baseline from exact stock OpenCode `2.6.6` to `2.6.7`, with the `@opencode/*` development pins
+  at `2.6.7` and empty `tested`.
+- Tighten every tool and skill description, remove dead code, tests and fixture scaffolding, and align the docs,
+  changelog, fixture and committed bundle with the capabilities manifest; no permission, consent, security,
+  read-policy, metering or error rule changes.
+- Bind the `plaud.recent` `limit` param (1 to 20, default 8) to the host-verified authority capability
+  `plaud.recent.limit`; keep both sources whole-account with no scope keys, and align the handler input schema, docs
+  and offline policy tests with the manifest.
+- Bind each export plan to the resolved alias, a digest of Plaud's exact verified signed-in subject, the alias
+  revision and the canonical target (including symlinked roots and `..`), matching the file the commit writes; never
+  expose the provider id; re-check the binding before and after asynchronous reads and verify a fresh subject and
+  revision fence after fsync and close, with no intervening await before placement, refusing a changed account,
+  subject, revision or target; render frontmatter dates in UTC.
+- Withhold any credential-bearing provider message whole, including colon, query and quoted JSON forms with short
+  values; pass through only allowlisted non-sensitive provider errors, redacted and cut to one line; check that skills
+  carry no query credentials.
+- Order recent recordings by the same `start_at ?? created_at` used for filtering and display, never truncate opaque
+  ids, and refuse checks that lack an upload time instead of assuming the start time was the upload time.
+- Validate both action phases through the contract's `act()`: the action output schema accepts the preview plan fields
+  or the commit receipt (`path`, `bytes`, `sha256`), without fabricating future results.
+- Read `recent` over the whole 40-day window first, fall back day by day only when a page repeats, make at most 5
+  requests per refresh, and note on the last item when there may be more recordings.
+- Report a `window-truncated` gap once when cursor history falls outside the re-read window, with the cursor floor as
+  the recovery point, and shift to the exact Plaud subject id without trimming or email substitution.
+- Prepare `0.0.0-beta` for plugin-contract v2: `capabilities.version: 2`, the exact `2.6.6` host with
+  empty `tested`, and exact `2.6.6` `@opencode/*` development pins.
+- Classify both recording sources as personal `meeting` sources with no scope filter; declare the recent snapshot's
+  bounded `limit` param (1 to 20, default 8) in the manifest and handler; keep both sources pull only.
+- Complete the `plaud.export` action metadata (`title`, `description`, `reversible: false`, `effects: ["local"]`) and
+  make the `export` method confirmation-sensitive (`effect: "ask"`), still plan then commit with a local only effect.
+- Add presentation screen tests for neutral and alternate brands, unknown scopes and wrong-account verification;
+  update skills, docs and the CI install version to `2.6.6`.
 - Upgrade `@we-the-rebel-alliance/plugin-contract` from `v0.10.0` to `v0.0.0-beta`, at commit
-  `06404083bb6a9f201e05c95410afefcbee0ca570`, and rebuild `dist/index.js` and `NOTICE` from it.
+  `78e3b630da527a181959529001963477ddd046ba`, and rebuild `dist/index.js` and `NOTICE` from it.
 - Widen the contract pin assertion to accept a prerelease tag, and name the new tag and commit in `README.md`,
   `docs/reference/contract.md` and `CONTRIBUTING.md`.
 
