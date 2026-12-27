@@ -257,15 +257,32 @@ async function recordingsPage(read: Read, request: EventsListRequest, account: s
   // and after a restart the account may be signed in to another user.
   let owner = runtime.owners.get(account)
   if (owner === undefined) {
-    owner = ownerOf(await read(TOOLS.user, {}))
-    if (owner === undefined) {
+    const before = runtime.revisions.get(account)
+    const probed = ownerOf(await read(TOOLS.user, {}))
+    if (runtime.revisions.get(account) !== before) {
+      throw new SourceError({
+        code: "UNAVAILABLE",
+        what: `the Plaud account "${account}" changed while its sign-in was being verified`,
+        next: "Retry once the sign-in is stable.",
+      })
+    }
+    if (probed === undefined) {
       throw new SourceError({
         code: "UNAVAILABLE",
         what: `Plaud did not name the signed-in user of the account "${account}"`,
         next: "Read status, and sign in to this account again if it shows a problem.",
       })
     }
-    rememberOwner(runtime, account, owner)
+    const existing = runtime.owners.get(account)
+    if (existing !== undefined && existing.id !== probed.id) {
+      throw new SourceError({
+        code: "UNAVAILABLE",
+        what: `the Plaud account "${account}" changed while its sign-in was being verified`,
+        next: "Retry once the sign-in is stable.",
+      })
+    }
+    if (existing === undefined) rememberOwner(runtime, account, probed)
+    owner = existing ?? probed
   }
   let after: Key = { t: startTime(request, now), i: "" }
   let lookback: Lookback = { floor: after.t, covered: after.t, read: undefined, seen: new Set(), gapReported: false }

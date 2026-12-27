@@ -3,14 +3,16 @@
 ## 0.0.0-beta.3 (2026-12-27)
 
 - **Owner recovery on read:** `events_list` reads `get_current_user` when no owner is cached for the account, keeps it
-  for subsequent pages, refuses missing or invalid user payloads with `UNAVAILABLE`, and still rejects a cursor issued
-  for another user with `CURSOR_INVALID`.
+  for subsequent pages, refuses missing or invalid user payloads or a mid-flight account change with `UNAVAILABLE`,
+  avoids overwriting a concurrently cached owner, and still rejects a cursor issued for another user with
+  `CURSOR_INVALID`.
 - **Manifest:** declares `get_current_user` alongside `list_files` on `events_list` and `plaud.recordings`.
-- **Auth and rate-limit errors:** maps provider authentication failures (`401`, `unauthorized`, `needs auth`,
-  `needs sign-in`, `needs_sign_in`) to `NEEDS_SIGN_IN` and rate-limit responses (`429`, `Too Many Requests`,
-  `rate-limit`) to `RATE_LIMITED` with an optional `retryAfterSec` clamped to `1..3600`. Permission refusals remain
-  `PERMISSION_DENIED`, stack-trace line numbers such as `:401:` and `:429:` remain `UNAVAILABLE`, and raw or
-  credential-bearing provider messages remain withheld.
+- **Auth and rate-limit errors:** maps provider authentication failures (`401`, `unauthorized`/`unauthorised`,
+  `unauthenticated`, `needs auth`, `needs sign-in`, `sign-in required`, `needs_sign_in`) to `NEEDS_SIGN_IN` and
+  rate-limit responses (`429`, `too many requests`, `rate-limit`/`rate limit`/`rate_limit`/`ratelimit`) to
+  `RATE_LIMITED` with an optional integer `retryAfterSec` clamped to `1..3600` (skipped for credential-bearing
+  messages). Permission refusals remain `PERMISSION_DENIED`, stack-trace line numbers such as `:401:` and `:429:`
+  remain `UNAVAILABLE`, and raw or credential-bearing provider messages remain withheld.
 
 ## 0.0.0-beta.2 (2026-12-27)
 

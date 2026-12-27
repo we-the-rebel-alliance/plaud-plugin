@@ -28742,7 +28742,8 @@ function createProvider(tools) {
           });
         }
         if (RATE_LIMIT_ERROR.test(raw)) {
-          const retryAfter = RETRY_AFTER.exec(raw);
+          const mayCarryCredential = CREDENTIAL_BEARING.some((pattern) => pattern.test(raw));
+          const retryAfter = mayCarryCredential ? null : RETRY_AFTER.exec(raw);
           const retryAfterSec = retryAfter === null ? void 0 : Math.min(3600, Math.max(1, Number(retryAfter[1])));
           const next = retryAfterSec === void 0 ? "Wait a minute, then retry." : `Wait ${retryAfterSec} ${retryAfterSec === 1 ? "second" : "seconds"}, then retry.`;
           throw new SourceError({
@@ -28761,9 +28762,9 @@ function createProvider(tools) {
     }
   };
 }
-var AUTH_ERROR = /(?<!:)\b401\b(?!:)|needs? (?:auth|sign-in)|needs_sign_in|unauthori[sz]ed/i;
-var RATE_LIMIT_ERROR = /(?<!:)\b429\b(?!:)|too many requests|rate[-_ ]limit/i;
-var RETRY_AFTER = /retry[-_ ]after[:=\s]+(\d+)/i;
+var AUTH_ERROR = /(?:^|[\s([]|http\/?\d*(?:\.\d+)?\s+|status(?:\s+code)?[\s:=]+)401(?=$|[\s.,:;)\]])(?!\s*(?:bytes?|ms|sec|seconds?|chars?|items?|files?|recordings?|rows?|lines?)\b)|needs?[ _-](?:auth|sign[ _-]?in)|sign[ _-]?in required|unauthori[sz]ed|unauthenticated/i;
+var RATE_LIMIT_ERROR = /(?:^|[\s([]|http\/?\d*(?:\.\d+)?\s+|status(?:\s+code)?[\s:=]+)429(?=$|[\s.,:;)\]])(?!\s*(?:bytes?|ms|sec|seconds?|chars?|items?|files?|recordings?|rows?|lines?)\b)|too[ _-]many[ _-]requests|rate[-_ ]?limit/i;
+var RETRY_AFTER = /retry[-_ ]after"?\s*[:=\s]\s*"?(\d+)(?!\.\d)(?![\da-z])/i;
 var CREDENTIAL_KEY = "[A-Za-z0-9_.-]*(?:signature|credential|token|secret|password|passwd|authorization|auth|cookie|api[-_]?key|access[-_]?key|private[-_]?key|session[-_]?id|presign(?:ed)?(?:[-_]?url)?)[A-Za-z0-9_.-]*|sig|pwd";
 var CREDENTIAL_BEARING = [
   /\bhttps?:\/\/[^\s<>"')\]]+/i,
@@ -29258,15 +29259,32 @@ function recordingsCursor(account, owner, position, lookback, listed, limit) {
 async function recordingsPage(read, request, account, runtime, now) {
   let owner = runtime.owners.get(account);
   if (owner === void 0) {
-    owner = ownerOf2(await read(TOOLS.user, {}));
-    if (owner === void 0) {
+    const before = runtime.revisions.get(account);
+    const probed = ownerOf2(await read(TOOLS.user, {}));
+    if (runtime.revisions.get(account) !== before) {
+      throw new SourceError({
+        code: "UNAVAILABLE",
+        what: `the Plaud account "${account}" changed while its sign-in was being verified`,
+        next: "Retry once the sign-in is stable."
+      });
+    }
+    if (probed === void 0) {
       throw new SourceError({
         code: "UNAVAILABLE",
         what: `Plaud did not name the signed-in user of the account "${account}"`,
         next: "Read status, and sign in to this account again if it shows a problem."
       });
     }
-    rememberOwner(runtime, account, owner);
+    const existing = runtime.owners.get(account);
+    if (existing !== void 0 && existing.id !== probed.id) {
+      throw new SourceError({
+        code: "UNAVAILABLE",
+        what: `the Plaud account "${account}" changed while its sign-in was being verified`,
+        next: "Retry once the sign-in is stable."
+      });
+    }
+    if (existing === void 0) rememberOwner(runtime, account, probed);
+    owner = existing ?? probed;
   }
   let after = { t: startTime(request, now), i: "" };
   let lookback = { floor: after.t, covered: after.t, read: void 0, seen: /* @__PURE__ */ new Set(), gapReported: false };
@@ -30050,7 +30068,7 @@ function planExportHandler(runtime) {
 // src/handlers/probe.ts
 function probeHandler(runtime) {
   return {
-    description: "Read the signed-in owner of one Plaud account from Plaud's get_current_user. Input: optional source (only recordings) and account when several aliases exist. Reads no recording; call before events_list after a restart, or read status first.",
+    description: "Read the signed-in owner of one Plaud account from Plaud's get_current_user. Input: optional source (only recordings) and account when several aliases exist. Reads no recording; events_list also reads get_current_user automatically when no owner is cached yet.",
     input: {
       type: "object",
       properties: { source: { type: "string", description: "The source to probe; only recordings." } },

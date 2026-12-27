@@ -17,6 +17,11 @@ lists. With one alias the field may be left out. An alias the plugin does not se
 Sign in to that alias's server through `/mcps`: `plaud` for the default account, `plaud-<alias>` for any other. Then
 read `status`; a failed or disabled server is an `error` there with a one-line reason.
 
+## A call says `RATE_LIMITED`
+
+Plaud throttled the read. Wait for the duration in the next step (parsed from `Retry-After` when Plaud includes it,
+clamped to `1..3600` seconds, or one minute when none is given), then retry.
+
 ## An export says `PERMISSION_DENIED`
 
 The destination is outside `exportRoots`, or it is outside the project and the agent's or the session's

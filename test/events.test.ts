@@ -158,6 +158,39 @@ describe("events_list", () => {
     }
   })
 
+  it("does not cache a stale owner if the account revision changes while get_current_user is in flight", async () => {
+    const runtime = runtimeFor()
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    provider.read = async (_account, tool) => {
+      if (tool === "get_current_user") {
+        runtime.owners.delete("work")
+        runtime.revisions.bump("work")
+        return { data: { id: "user-stale", nickname: "Stale" } }
+      }
+      throw new Error("should not list recordings after a mid-flight account change")
+    }
+    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: the Plaud account "work" changed/)
+    expect(runtime.owners.get("work")).toBeUndefined()
+  })
+
+  it("does not overwrite a concurrently cached different owner during cold start", async () => {
+    const runtime = runtimeFor()
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    provider.read = async (_account, tool) => {
+      if (tool === "get_current_user") {
+        runtime.owners.set("work", { id: "plaud:user-new", label: "New" })
+        return { data: { id: "user-old", nickname: "Old" } }
+      }
+      throw new Error("should not list recordings for a mismatched concurrent owner")
+    }
+    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: the Plaud account "work" changed/)
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-new", label: "New" })
+  })
+
   it("refuses an unknown source and an input it does not have", async () => {
     const runtime = await probed()
     expect(await refusal(run(runtime, "events_list", { source: "other" }, "work"))).toMatch(/^SOURCE_UNKNOWN: /)

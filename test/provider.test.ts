@@ -174,9 +174,42 @@ describe("createProvider", () => {
     expect(cred.code).toBe("RATE_LIMITED")
     expect(cred.what).toContain("because it may contain a credential")
     expect(cred.what).not.toContain("super-secret-token")
+    expect(cred.next).toBe("Wait a minute, then retry.")
 
-    const stack = await readError("Error at handler.ts:429:12")
-    expect(stack.code).toBe("UNAVAILABLE")
+    const credRetry = await readError("429 https://api.example.test/files?retry_after=55&token=secret-tok")
+    expect(credRetry.code).toBe("RATE_LIMITED")
+    expect(credRetry.retryAfterSec).toBeUndefined()
+    expect(credRetry.next).toBe("Wait a minute, then retry.")
+    expect(credRetry.what).toContain("because it may contain a credential")
+
+    const jsonRetry = await readError('status:429 {"retry-after": "30"}')
+    expect(jsonRetry.code).toBe("RATE_LIMITED")
+    expect(jsonRetry.retryAfterSec).toBe(30)
+    expect(jsonRetry.next).toBe("Wait 30 seconds, then retry.")
+
+    for (const text of ["429: slow down", "rate-limit hit", "ratelimit exceeded", "too many requests", "too_many_requests"]) {
+      const error = await readError(text)
+      expect(error.code, text).toBe("RATE_LIMITED")
+      expect(error.retryAfterSec, text).toBeUndefined()
+    }
+
+    for (const text of [
+      "429 Retry-After: -5",
+      "429 Retry-After: 1.9",
+      "429 Retry-After: 10m",
+      "429 Retry-After: 12abc",
+      "429 Retry-After: 1e5",
+      "429 Retry-After: Wed, 21 Oct 2026 07:28:00 GMT",
+    ]) {
+      const error = await readError(text)
+      expect(error.code, text).toBe("RATE_LIMITED")
+      expect(error.retryAfterSec, text).toBeUndefined()
+    }
+
+    for (const text of ["Error at handler.ts:429:12", "returned 429 bytes", "rec-429 failed", "Permission denied: 429"]) {
+      const error = await readError(text)
+      expect(error.code, text).toBe(text.startsWith("Permission denied") ? "PERMISSION_DENIED" : "UNAVAILABLE")
+    }
   })
 
   it("maps auth errors to NEEDS_SIGN_IN without overriding permission refusals or stack traces", async () => {
@@ -200,7 +233,18 @@ describe("createProvider", () => {
       )
     }
 
-    for (const text of ["HTTP 401", "Request unauthorized", "server needs sign-in", "needs_sign_in"]) {
+    for (const text of [
+      "HTTP 401",
+      "status:401",
+      "401: invalid session",
+      "Request unauthorized",
+      "Request unauthorised",
+      "unauthenticated",
+      "server needs sign-in",
+      "needs sign in",
+      "sign-in required",
+      "needs_sign_in",
+    ]) {
       const error = await readError(text)
       expect(error.code, text).toBe("NEEDS_SIGN_IN")
       expect(error.what, text).toBe("plaud-work_list_files needs sign-in: the provider returned an error whose message was withheld")
@@ -211,9 +255,12 @@ describe("createProvider", () => {
     expect(cred.code).toBe("NEEDS_SIGN_IN")
     expect(cred.what).toContain("because it may contain a credential")
     expect(cred.what).not.toContain("secret-tok")
+    expect(cred.next).toBe("Open /mcps, choose plaud-work and sign in, or run: opencode mcp auth plaud-work")
 
-    const stack = await readError("Error at handler.ts:401:9")
-    expect(stack.code).toBe("UNAVAILABLE")
+    for (const text of ["Error at handler.ts:401:9", "rec-401 not found"]) {
+      const error = await readError(text)
+      expect(error.code, text).toBe("UNAVAILABLE")
+    }
 
     const denied = await readError("Permission denied: 401")
     expect(denied.code).toBe("PERMISSION_DENIED")
