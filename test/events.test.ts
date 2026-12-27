@@ -123,9 +123,94 @@ describe("events_list", () => {
     expect(page.events.map((event) => [event.external_id, event.title])).toEqual([["p-1", "Grocery list"]])
   })
 
-  it("refuses a page when no probe has named the account's owner", async () => {
+  it("recovers the account's owner via get_current_user after a restart when owners is empty", async () => {
     const runtime = runtimeFor()
-    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: no probe or status read has named the signed-in user/)
+    expect(runtime.owners.get("work")).toBeUndefined()
+    const page = await list(runtime, { source: "recordings", since: SINCE }, "work")
+    expect(page.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
+    expect(page.events.map((event) => event.external_id)).toEqual(["w-1", "w-2", "w-3", "w-4"])
+    const tools = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.map((call) => call.tool)
+    expect(tools[0]).toBe("get_current_user")
+    expect(tools).toContain("list_files")
+
+    const beforeSecond = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.length
+    await list(runtime, { source: "recordings", cursor: page.cursor }, "work")
+    const secondTools = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.slice(beforeSecond).map((call) => call.tool)
+    expect(secondTools).not.toContain("get_current_user")
+  })
+
+  it("still refuses a cursor issued for another user after a restart", async () => {
+    const before = await probed()
+    const first = await list(before, { source: "recordings", since: SINCE }, "work")
+    const restarted = runtimeFor({
+      provider: {
+        async read(_account: string, tool: string) {
+          if (tool === "get_current_user") return { data: { id: "user-other", nickname: "Other" } }
+          throw new Error("should not list recordings for a mismatched cursor owner")
+        },
+      } as never,
+    })
+    expect(restarted.owners.get("work")).toBeUndefined()
+    expect(await refusal(run(restarted, "events_list", { source: "recordings", cursor: first.cursor }, "work"))).toMatch(/^CURSOR_INVALID: .* Next step: /)
+  })
+
+  it("refuses a page when get_current_user returns no valid user", async () => {
+    for (const payload of [{ data: { email: "sam@example.test" } }, { id: " user-1" }, { id: "user\n1" }]) {
+      const runtime = runtimeFor({ provider: { async read() { return payload } } as never })
+      expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: Plaud did not name the signed-in user/)
+      expect(runtime.owners.get("work")).toBeUndefined()
+    }
+  })
+
+  it("does not cache a stale owner if the account revision changes while get_current_user is in flight", async () => {
+    const runtime = runtimeFor()
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    provider.read = async (_account, tool) => {
+      if (tool === "get_current_user") {
+        runtime.owners.delete("work")
+        runtime.revisions.bump("work")
+        return { data: { id: "user-stale", nickname: "Stale" } }
+      }
+      throw new Error("should not list recordings after a mid-flight account change")
+    }
+    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: the Plaud account "work" changed/)
+    expect(runtime.owners.get("work")).toBeUndefined()
+  })
+
+  it("does not overwrite a concurrently cached different owner during cold start", async () => {
+    const runtime = runtimeFor()
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    provider.read = async (_account, tool) => {
+      if (tool === "get_current_user") {
+        runtime.owners.set("work", { id: "plaud:user-new", label: "New" })
+        return { data: { id: "user-old", nickname: "Old" } }
+      }
+      throw new Error("should not list recordings for a mismatched concurrent owner")
+    }
+    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: the Plaud account "work" changed/)
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-new", label: "New" })
+  })
+
+  it("keeps a concurrently cached identical owner during cold start", async () => {
+    const runtime = runtimeFor()
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    const original = provider.read.bind(provider)
+    provider.read = async (account, tool, args, call) => {
+      if (tool === "get_current_user") {
+        runtime.owners.set("work", { id: "plaud:user-work", label: "Ana" })
+      }
+      return original(account, tool, args, call)
+    }
+    const page = await list(runtime, { source: "recordings", since: SINCE }, "work")
+    expect(page.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
   })
 
   it("refuses an unknown source and an input it does not have", async () => {

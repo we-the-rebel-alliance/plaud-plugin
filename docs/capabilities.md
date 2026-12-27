@@ -10,7 +10,7 @@ Every method, source, action and bus event the manifest declares.
 | `status` | read | none | none |
 | `accounts_list` | read | none | none |
 | `probe` | read | optional | `get_current_user` |
-| `events_list` | read | optional | `list_files` |
+| `events_list` | read | optional | `get_current_user`, `list_files` |
 | `recent` | read | optional | `list_files` |
 | `plan_export` | read | optional | `get_current_user` |
 | `export` | export | optional | `get_current_user`, `get_file`, `get_note`, `get_transcript` |
@@ -24,7 +24,7 @@ Every method, source, action and bus event the manifest declares.
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
-| `plaud.recordings` | events | `meeting` | `events_list` | meeting | true | `list_files` | free |
+| `plaud.recordings` | events | `meeting` | `events_list` | meeting | true | `get_current_user`, `list_files` | free |
 | `plaud.recent` | snapshot | `list` | `recent` | meeting | true | `list_files` | free |
 
 ### Actions

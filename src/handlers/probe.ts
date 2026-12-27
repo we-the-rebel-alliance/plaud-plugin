@@ -13,7 +13,7 @@ export function probeHandler(runtime: HandlerRuntime): MethodHandler {
     description:
       "Read the signed-in owner of one Plaud account from Plaud's get_current_user. " +
       "Input: optional source (only recordings) and account when several aliases exist. " +
-      "Reads no recording; call before events_list after a restart, or read status first.",
+      "Reads no recording; events_list also reads get_current_user automatically when no owner is cached yet.",
     input: {
       type: "object",
       properties: { source: { type: "string", description: "The source to probe; only recordings." } },

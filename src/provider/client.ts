@@ -80,12 +80,35 @@ export function createProvider(tools: () => Promise<readonly ToolExecutor[]>): P
             ...(error.gap === undefined ? {} : { gap: error.gap }),
           })
         }
+        const raw = providerMessage(error)
         const reason = providerReason(error)
-        if (/^Permission denied/i.test(providerMessage(error).split(/\r?\n/, 1)[0] ?? "")) {
+        if (/^Permission denied/i.test(raw.split(/\r?\n/, 1)[0] ?? "")) {
           throw new SourceError({
             code: "PERMISSION_DENIED",
             what: `${id} was refused: ${reason}`,
             next: "Ask the person to allow this read, or use a session whose agent allows it.",
+          })
+        }
+        if (AUTH_ERROR.test(raw)) {
+          throw new SourceError({
+            code: "NEEDS_SIGN_IN",
+            what: `${id} needs sign-in: ${reason}`,
+            next: `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`,
+          })
+        }
+        if (RATE_LIMIT_ERROR.test(raw)) {
+          const mayCarryCredential = CREDENTIAL_BEARING.some((pattern) => pattern.test(raw))
+          const retryAfter = mayCarryCredential ? null : RETRY_AFTER.exec(raw)
+          const retryAfterSec = retryAfter === null ? undefined : Math.min(3600, Math.max(1, Number(retryAfter[1])))
+          const next =
+            retryAfterSec === undefined
+              ? "Wait a minute, then retry."
+              : `Wait ${retryAfterSec} ${retryAfterSec === 1 ? "second" : "seconds"}, then retry.`
+          throw new SourceError({
+            code: "RATE_LIMITED",
+            what: `${id} was rate limited: ${reason}`,
+            next,
+            ...(retryAfterSec === undefined ? {} : { retryAfterSec }),
           })
         }
         throw new SourceError({
@@ -97,6 +120,13 @@ export function createProvider(tools: () => Promise<readonly ToolExecutor[]>): P
     },
   }
 }
+
+const AUTH_ERROR =
+  /(?:^|[\s([]|http\/?\d*(?:\.\d+)?\s+|status(?:\s+code)?[\s:=]+)401(?=$|[\s.,:;)\]])(?!\s*(?:bytes?|ms|sec|seconds?|chars?|items?|files?|recordings?|rows?|lines?)\b)|needs?[ _-](?:auth|sign[ _-]?in)|sign[ _-]?in required|unauthori[sz]ed|unauthenticated/i
+const RATE_LIMIT_ERROR =
+  /(?:^|[\s([]|http\/?\d*(?:\.\d+)?\s+|status(?:\s+code)?[\s:=]+)429(?=$|[\s.,:;)\]])(?!\s*(?:bytes?|ms|sec|seconds?|chars?|items?|files?|recordings?|rows?|lines?)\b)|too[ _-]many[ _-]requests|rate[-_ ]?limit/i
+const RETRY_AFTER =
+  /\bretry[-_ ]after"?(?:\s*[:=]\s*|\s+)"?(\d+)(?!\.\d)(?![\da-z])(?!\s*(?:min(?:ute)?s?|hrs?|hours?|ms|milliseconds?|days?)\b)/i
 
 /** The credential-bearing field names, with an optional quote or escaped quote on either side of the key. */
 const CREDENTIAL_KEY =

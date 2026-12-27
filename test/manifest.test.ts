@@ -14,7 +14,7 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
 describe("the package", () => {
   it("is the org's plugin package at 0.0.0-beta, with no runtime or peer dependency", () => {
     expect(packageName).toBe("@we-the-rebel-alliance/plaud-plugin")
-    expect(version).toBe("0.0.0-beta.2")
+    expect(version).toBe("0.0.0-beta.3")
     expect(pkg).not.toHaveProperty("dependencies")
     expect(pkg).not.toHaveProperty("peerDependencies")
     // The org publishes no package to npm (decision 0034): the Release is the publication.
@@ -159,7 +159,7 @@ describe("the sources", () => {
     for (const source of manifest.sources) {
       expect(source.category).toBe("meeting")
       expect(source.private).toBe(true)
-      expect(source.operations).toEqual(["list_files"])
+      expect(source.operations).toEqual(source.id === "plaud.recordings" ? ["get_current_user", "list_files"] : ["list_files"])
       expect(source.maxBytes).toBe(262_144)
       expect(source.signals).toBeUndefined()
     }

@@ -99,7 +99,7 @@ describe("the README", () => {
   })
 
   test("installs a release, never a branch", () => {
-    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.2")
+    expect(readme).toContain("opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.3")
     expect(readme).not.toContain("plaud-plugin#master")
   })
 })
@@ -224,7 +224,7 @@ describe("the contract pin", () => {
       readonly version: string
       readonly capabilities: { readonly version: number; readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
     }
-    expect(pkg.version).toBe("0.0.0-beta.2")
+    expect(pkg.version).toBe("0.0.0-beta.3")
     expect(pkg.capabilities.version).toBe(2)
     expect(pkg.capabilities.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
   })

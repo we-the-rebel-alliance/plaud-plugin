@@ -17,6 +17,11 @@ lists. With one alias the field may be left out. An alias the plugin does not se
 Sign in to that alias's server through `/mcps`: `plaud` for the default account, `plaud-<alias>` for any other. Then
 read `status`; a failed or disabled server is an `error` there with a one-line reason.
 
+## A call says `RATE_LIMITED`
+
+Plaud throttled the read. Wait for the duration in the next step (parsed from `Retry-After` when Plaud includes it,
+clamped to `1..3600` seconds, or one minute when none is given), then retry.
+
 ## An export says `PERMISSION_DENIED`
 
 The destination is outside `exportRoots`, or it is outside the project and the agent's or the session's
@@ -35,10 +40,10 @@ The plan is bound to Plaud's exact verified signed-in subject and the alias revi
 its credential is switched or revoked, or its verified owner changes before the commit publishes the file, plan the
 export again for the current sign-in. The provider id is never shown in the plan or the refusal.
 
-## `events_list` says `UNAVAILABLE` and names a probe
+## `events_list` says `UNAVAILABLE` and could not name the signed-in user
 
-A page names its account's owner, and the plugin keeps the owner only after a `probe` or a `status` read. Call
-`probe` for that account after a restart, or read `status`, then list again.
+A page names its account's owner. When no owner is cached yet in this process, `events_list` reads `get_current_user`
+first; if Plaud returns no valid user id, read `status` and sign in again if it shows a problem.
 
 ## A cursor is refused
 
