@@ -50,15 +50,13 @@ describe("registerPlaudAccounts", () => {
     await result.dispose()
   })
 
-  it("registers, resolves and revokes default, work and personal independently", async () => {
+  it("registers and resolves default, work and personal independently", async () => {
     const { ctx, servers } = context()
-    const revoked: string[] = []
     const result: PlaudAccountsRegistration = await registerPlaudAccounts(
       ctx,
       manifest,
       { accounts: { default: {}, work: {}, personal: {} } },
       "https://mcp.plaud.ai/mcp",
-      { onRevoke: (alias) => void revoked.push(alias) },
     )
     expect([...servers.keys()]).toEqual(["plaud", "plaud-work", "plaud-personal"])
     const plan = accountsOf(manifest, { accounts: { default: {}, work: {}, personal: {} } })
@@ -67,10 +65,6 @@ describe("registerPlaudAccounts", () => {
     expect(resolveAccount(plan.value.accounts, { account: "default" })).toEqual({ ok: true, alias: "default" })
     expect(resolveAccount(plan.value.accounts, { account: "work" })).toEqual({ ok: true, alias: "work" })
     expect(resolveAccount(plan.value.accounts, { account: "personal" })).toEqual({ ok: true, alias: "personal" })
-
-    await result.revoke("work")
-    await result.revoke("unknown")
-    expect(revoked).toEqual(["work"])
     await result.dispose()
   })
 

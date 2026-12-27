@@ -29,6 +29,7 @@ describe("events_list", () => {
       ["w-3", "Board meeting", "2026-11-09T08:15:00.000Z", "meeting"],
       ["w-4", "Voice memo", "2026-11-10T07:00:00.000Z", "meeting"],
     ])
+    expect(page.events.map((event) => event.ids)).toEqual([{ recordingId: "w-1" }, { recordingId: "w-2" }, { recordingId: "w-3" }, { recordingId: "w-4" }])
     expect(page.refused).toEqual([{ external_id: "w-5", reason: "secret", detail: "holds a secret (api key)" }])
     expect(page.account).toBe("work")
     expect(page.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
@@ -36,6 +37,39 @@ describe("events_list", () => {
     expect(page.more).toBe(false)
     const accepted = acceptAnswer(source, "work", page)
     expect(accepted.ok).toBe(true)
+  })
+
+  it("reports sub-minute lengths in exact seconds and preserves minute and hour lengths", async () => {
+    const base = runtimeFor()
+    const provider = base.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    const original = provider.read.bind(provider)
+    const durations = [0, 500, 45_000, 59_000, 60_000, 3_660_000]
+    provider.read = async (account, tool, args, call) => {
+      if (tool !== "list_files") return original(account, tool, args, call)
+      const page = typeof args["page"] === "number" ? args["page"] : 1
+      const size = typeof args["page_size"] === "number" ? args["page_size"] : 20
+      const data = durations.map((duration) => ({
+        id: `d-${duration}`,
+        name: `Length ${duration}`,
+        start_at: "2026-11-10T09:00:00",
+        created_at: "2026-11-10T09:00:00",
+        duration,
+      }))
+      return { type: "files", data: data.slice((page - 1) * size, page * size), page, page_size: size }
+    }
+    await run(base, "probe", { source: "recordings" }, "work")
+    const page = await list(base, { source: "recordings", since: SINCE })
+    const shown = Object.fromEntries(page.events.map((event) => [event.external_id, event.text]))
+    expect(shown).toEqual({
+      "d-0": "Recorded for 0 s.",
+      "d-500": "Recorded for 0 s.",
+      "d-45000": "Recorded for 45 s.",
+      "d-59000": "Recorded for 59 s.",
+      "d-60000": "Recorded for 1 min.",
+      "d-3660000": "Recorded for 1 h 1 min.",
+    })
   })
 
   it("re-lists nothing for the cursor it answered, and keeps the refusals behind it", async () => {
@@ -91,7 +125,7 @@ describe("events_list", () => {
 
   it("refuses a page when no probe has named the account's owner", async () => {
     const runtime = runtimeFor()
-    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: no probe has named the signed-in user/)
+    expect(await refusal(run(runtime, "events_list", { source: "recordings", since: SINCE }, "work"))).toMatch(/^UNAVAILABLE: no probe or status read has named the signed-in user/)
   })
 
   it("refuses an unknown source and an input it does not have", async () => {
@@ -99,6 +133,34 @@ describe("events_list", () => {
     expect(await refusal(run(runtime, "events_list", { source: "other" }, "work"))).toMatch(/^SOURCE_UNKNOWN: /)
     expect(await refusal(run(runtime, "events_list", { scope: { channels: ["C1"] } }, "work"))).toMatch(/^INPUT_INVALID: .*"scope" is not an input/)
     expect(await refusal(run(runtime, "events_list", { limit: 0 }, "work"))).toMatch(/^INPUT_INVALID: /)
+  })
+
+  it("bounds a page by the declared maxBytes and keeps the rest behind the cursor", async () => {
+    const base = runtimeFor()
+    const provider = base.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    const original = provider.read.bind(provider)
+    const recordings = Array.from({ length: 700 }, (_, index) => ({
+      id: `bulk-${String(index).padStart(3, "0")}`,
+      name: `Recording ${index} ${"x".repeat(265)}`,
+      start_at: "2026-11-10T09:00:00",
+      created_at: "2026-11-10T09:00:00",
+      duration: 60_000,
+    }))
+    provider.read = async (account, tool, args, call) => {
+      if (tool !== "list_files") return original(account, tool, args, call)
+      const page = typeof args["page"] === "number" ? args["page"] : 1
+      const size = typeof args["page_size"] === "number" ? args["page_size"] : 20
+      return { type: "files", data: recordings.slice((page - 1) * size, page * size), page, page_size: size }
+    }
+    await run(base, "probe", { source: "recordings" }, "work")
+    const page = await list(base, { source: "recordings", since: SINCE, limit: 500 })
+    expect(page.events.length).toBeGreaterThan(0)
+    expect(page.events.length).toBeLessThan(500)
+    expect(page.more).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(262_144)
+    expect(acceptAnswer(source, "work", page, { limit: 500 }).ok).toBe(true)
   })
 })
 
@@ -109,6 +171,14 @@ describe("probe", () => {
     expect(answer).toEqual({ source: "recordings", account: "work", owner: { id: "plaud:user-work", label: "Ana" }, trust: "untrusted" })
     expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
     expect((runtime.provider as unknown as { calls: { tool: string }[] }).calls.map((call) => call.tool)).toEqual(["get_current_user"])
+  })
+
+  it("refuses to invent an owner when Plaud gives no valid subject id", async () => {
+    for (const payload of [{ data: { email: "sam@example.test" } }, { id: " user-1" }, { id: "user\n1" }]) {
+      const runtime = runtimeFor({ provider: { async read() { return payload } } as never })
+      expect(await refusal(run(runtime, "probe", { source: "recordings" }, "work"))).toMatch(/^UNAVAILABLE: Plaud did not name the signed-in user/)
+      expect(runtime.owners.get("work")).toBeUndefined()
+    }
   })
 
   it("refuses a source it does not have", async () => {

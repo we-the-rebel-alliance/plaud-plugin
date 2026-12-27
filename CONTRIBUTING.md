@@ -1,7 +1,8 @@
 # Contributing
 
-This repository is an OpenCode plugin on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.
-The contract is [docs/reference/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md),
+This repository is an OpenCode plugin on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract)
+`v0.0.0-beta.1`. The contract is
+[docs/reference/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md),
 the bar for every plugin repository is
 [docs/reference/plugin-standard.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md),
 and [AGENTS.md](AGENTS.md) is the working guide.
@@ -21,7 +22,7 @@ npm run check
 |---|---|
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is built from `src/index.ts` with esbuild, and `NOTICE` matches the third-party code it inlines; the result is committed |
-| `npm test` | the unit, host and pack projects: the handlers, provider, settings, matcher and recorded fixture; the built plugin in the embedded OpenCode 2.6.4 host; the packed tarball under stock OpenCode |
+| `npm test` | the unit, host and pack projects: the handlers, provider, settings, matcher, presentation and recorded fixture; the built plugin in the embedded OpenCode 2.6.7 host; the packed tarball under stock OpenCode |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
 
@@ -35,7 +36,7 @@ and committed, so CI re-runs the bundle and refuses a stale copy.
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta`. The
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1`. The
 committed `package-lock.json` records the same URL, so a fresh `npm ci` needs no SSH key. Never copy a contract module
 into this repository.
 
@@ -58,7 +59,7 @@ emails, phone numbers and home directories before it writes. This repository's f
 
 ## Releases
 
-Releases are tags, not npm packages. A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`: the
-version in `package.json` and `package-lock.json`, the `CHANGELOG.md` section, and `npx plugin-kit docs` if the manifest
-changed. The owner pushes the tag after `master`'s CI passed; the release workflow checks the tag, packs, and creates
-the GitHub release with the packed tarball, the conformance report and `SHA256SUMS`.
+Releases are tags, not npm packages. A release is prepared in one pull request, `chore(release): prepare 0.0.N-beta`:
+the version in `package.json` and `package-lock.json`, the `CHANGELOG.md` section, and `npx plugin-kit docs` if the
+manifest changed. The owner pushes the tag after `master`'s CI passed; the release workflow checks the tag, packs, and
+creates the GitHub release with the packed tarball, the conformance report and `SHA256SUMS`.

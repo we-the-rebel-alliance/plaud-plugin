@@ -2,12 +2,13 @@
  * The recordings source and a device that reaches Plaud late: `list_files` filters whole UTC days by start, and a
  * recording is visible from its upload (`created_at`). A recording that reaches Plaud after the cursor passed its start
  * is listed when it started within the lookback (14 days); one that reached Plaud later than that answers an `expired`
- * gap, once. Every name is invented.
+ * gap, once. History older than the page's re-read window answers a `window-truncated` gap, once, so a consumer can
+ * re-read from its floor instead of assuming that history was verified. Every name is invented.
  */
 import { MAX_CURSOR_LENGTH } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { resultProblems, type EventsListResult } from "@we-the-rebel-alliance/plugin-contract/events"
 import { describe, expect, it } from "vitest"
-import { run, runtimeFor } from "./support/handlers.js"
+import { refusal, run, runtimeFor } from "./support/handlers.js"
 import type { Provider, ToolName } from "../src/provider/client.js"
 import { BAND_MS, LOOKBACK_MS, SETTLE_MS } from "../src/handlers/events-list.js"
 
@@ -117,12 +118,20 @@ describe("recordings that reach Plaud after the cursor passed their start", () =
     expect(again.events.map((event) => event.external_id)).toContain("very-late")
   })
 
-  it("says nothing of an upload later than the lookback and the 7 days before it, which it does not read", async () => {
+  it("reports history outside its re-read window once as window-truncated, and a re-read from that since recovers a late upload", async () => {
     const held = [...Array.from({ length: 30 }, (_, day) => recording(`daily-${day}`, DAY0 + day * DAY + 9 * HOUR, HOUR)), recording("far", DAY0 + 9 * HOUR + 30 * 60_000, 29 * DAY)]
     const plaud = await collector(held, DAY0 + 28 * DAY + 20 * HOUR)
     const cursor = (await plaud.list({ since: "2026-11-10T00:00:00Z", limit: 500 })).cursor
     expect(DAY0 + 28 * DAY + 9 * HOUR - LOOKBACK_MS - BAND_MS).toBeGreaterThan(DAY0 + 9 * HOUR + 30 * 60_000)
-    expect(await plaud.read(cursor, DAY0 + 29 * DAY + 20 * HOUR)).toMatchObject({ ids: ["daily-29"], gaps: [undefined] })
+    const read = await plaud.read(cursor, DAY0 + 29 * DAY + 20 * HOUR)
+    expect(read.ids).toEqual(["daily-29"])
+    expect(read.gaps[0]).toEqual({ reason: "window-truncated", since: new Date(DAY0).toISOString() })
+    expect(read.gaps.slice(1).every((gap) => gap === undefined)).toBe(true)
+    expect((await plaud.read(read.cursor, DAY0 + 30 * DAY)).gaps).toEqual([undefined])
+    // The gap named the floor to re-read from; that read finds the recording that reached Plaud after the cursor moved.
+    plaud.at(DAY0 + 29 * DAY + 20 * HOUR)
+    const recovered = await plaud.list({ since: new Date(DAY0).toISOString(), limit: 500 })
+    expect(recovered.events.map((event) => event.external_id)).toContain("far")
   })
 
   it("never answers a gap for a recording before the since a listing started from", async () => {
@@ -159,6 +168,37 @@ describe("recordings that reach Plaud after the cursor passed their start", () =
     const listed = [...first.events, ...second.events].map((event) => event.external_id)
     expect(listed).toEqual(["same-a", "same-b"])
     expect(new Set(listed).size).toBe(listed.length)
+  })
+
+  it("refuses to assume an absent upload time when a recording before the lookback has no created_at", async () => {
+    const oldStart = DAY0 + 10 * DAY + 9 * HOUR
+    const recentStart = DAY0 + 25 * DAY + 9 * HOUR
+    const held = [
+      { id: "old", name: "Old recording", start: oldStart, upload: undefined as number | undefined },
+      { id: "recent", name: "Recent recording", start: recentStart, upload: recentStart + HOUR },
+    ]
+    const provider: Provider = {
+      async read(_account, tool, args) {
+        if (tool === "get_current_user") return { data: { id: "user-work", nickname: "Ana" } }
+        if (tool !== "list_files") throw new Error(`the provider has no ${tool}`)
+        const from = String(args["date_from"])
+        const to = String(args["date_to"])
+        const size = Number(args["page_size"])
+        const page = Number(args["page"] ?? 1)
+        const list = held
+          .filter((item) => (item.upload === undefined || item.upload <= at("2026-12-12T00:00:00")) && plain(item.start).slice(0, 10) >= from && plain(item.start).slice(0, 10) <= to)
+          .sort((a, b) => b.start - a.start)
+          .map((item) => ({ id: item.id, name: item.name, start_at: plain(item.start), ...(item.upload === undefined ? {} : { created_at: plain(item.upload) }), duration: 60_000 }))
+        return { type: "files", data: list.slice((page - 1) * size, page * size), page, page_size: size }
+      },
+    }
+    const now = at("2026-12-11T12:00:00")
+    const runtime = runtimeFor({ provider: provider as never, now })
+    await run(runtime, "probe", { source: "recordings" }, "work")
+    const first = (await run(runtime, "events_list", { source: "recordings", since: "2026-11-10T00:00:00Z" }, "work")) as { cursor: string }
+    expect(await refusal(run(runtime, "events_list", { source: "recordings", cursor: first.cursor }, "work"))).toMatch(
+      /^UNAVAILABLE: Plaud did not give the upload time \(created_at\) for a recording before the lookback/,
+    )
   })
 
   it("keeps its cursor within 1,024 characters when 14 days hold more recordings than it can remember, and repeats none", async () => {

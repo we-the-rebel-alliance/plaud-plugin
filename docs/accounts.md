@@ -29,14 +29,28 @@ silent restart.
 
 `status` lists every alias in the order the options name them, with `ready`, `needs_sign_in` or `error` and the
 signed-in owner. For each ready account it reads the owner from Plaud's `get_current_user`, so the entry names the
-person's email, or their name when Plaud gives no email, without a `probe` first. A read that fails leaves the owner
-out rather than failing status. The state comes from OpenCode's own MCP list: connected is `ready`, a sign-in needed is
-`needs_sign_in`, a failed or disabled server is `error` with a redacted one-line reason.
+person's email, or their name when Plaud gives no email, without a `probe` first. The owner id is `plaud:` followed by
+Plaud's exact user id (`id`, or `user_id` when `id` is absent); an email address never substitutes for a missing id,
+and an id is never trimmed or case-folded. The raw subject is at most 314 characters so the `plaud:` id stays within
+the contract's 320-character owner id. A missing or malformed id leaves the owner out rather than inventing a subject.
+A read that fails leaves the owner out rather than failing status. The state comes from OpenCode's own MCP list:
+connected or pending is `ready`, a sign-in needed is `needs_sign_in`, and a failed, disabled or otherwise unknown server
+state is `error` with a redacted one-line reason.
 
 The owner is kept per account for the pages, and `probe` refreshes one account's owner on demand. `accounts_list`
 takes no account and returns every configured alias with its server, non-secret owner or label and `active` state without
 mutating active credentials. Disconnecting or revoking one alias clears only that alias's cached owner without affecting
-other aliases.
+other aliases. Each alias also has a revision that increments when its sign-in is revoked or its verified owner changes;
+an export plan binds that revision and the exact verified subject digest, so a different sign-in cannot reuse it.
+
+## Connection display
+
+OpenCode owns the sign-in, the redirect and the account state. The package ships a neutral `presentation.v1.json`
+with the provider copy and artwork, and the plugin supplies no sign-in UI of its own. Plaud does not expose its OAuth
+scope list to the plugin, so the sidecar has no `scopeDescriptions` dictionary; unknown requested or granted scopes are
+shown verbatim and `probe` reports no invented scope list. A callback means verification is pending. A fresh host
+observation must match the same host, subject, workspace, provider, alias and attempt before the connection is shown as
+connected; a stale callback or a different account fails without showing another account's details.
 
 ## Pass-through tools
 

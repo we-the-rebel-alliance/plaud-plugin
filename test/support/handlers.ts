@@ -2,6 +2,7 @@
 import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { handlersFor, owners, type HandlerRuntime } from "../../src/handlers/index.js"
+import { aliasRevisions } from "../../src/handlers/runtime.js"
 import { manifest, packageName, version } from "../../src/manifest.js"
 import { createFakeProvider, type FakeProvider } from "../fixtures/plaud-provider.js"
 
@@ -16,6 +17,7 @@ interface RuntimeParts {
   readonly accountSignal?: HandlerRuntime["accountSignal"]
   readonly agentRules?: HandlerRuntime["agentRules"]
   readonly sessionRules?: HandlerRuntime["sessionRules"]
+  readonly hostVersion?: string
 }
 
 /** A runtime over the synthetic two-account provider. */
@@ -27,7 +29,7 @@ export function runtimeFor(parts: RuntimeParts = {}): HandlerRuntime {
     packageName,
     manifest,
     version,
-    hostVersion: "2.6.4",
+    hostVersion: parts.hostVersion ?? "2.6.7",
     accounts: plan.value.accounts,
     accountProblems: [],
     accountSignal: parts.accountSignal ?? (async () => ({ state: "ready" })),
@@ -38,6 +40,7 @@ export function runtimeFor(parts: RuntimeParts = {}): HandlerRuntime {
     agentRules: parts.agentRules ?? (async () => []),
     sessionRules: parts.sessionRules ?? (async () => []),
     owners: owners(),
+    revisions: aliasRevisions(),
   }
 }
 

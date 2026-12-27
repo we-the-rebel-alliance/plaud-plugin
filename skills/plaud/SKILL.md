@@ -1,8 +1,7 @@
 ---
 name: plaud
 description: >
-  Find and read a person's Plaud recordings: the newest ones as a list, a page of recordings as events, and whose an
-  account is. Use for Plaud voice recordings; not for other meeting recorders, and not for writing or sending anything.
+  Find and read a person's Plaud recordings: newest as a list, events by cursor, account owner and status. Use for Plaud voice recordings only, not other meeting recorders, dictation or read-aloud, and not for writing; exports use plaud-export.
 ---
 
 # Plaud
@@ -10,34 +9,41 @@ description: >
 Use this plugin when a person wants to find or read what their Plaud device recorded. A recording is a meeting with a
 title, a start time and a length; its transcript and its note belong to it.
 
+Plaud recordings only: for another meeting recorder, local dictation or read-aloud, use its own plugin or skill
+instead.
+
 ## Pick an account
 
 The plugin serves the aliases the person configured, such as `default` and `work`. With more than one, pass `account` on
-every call. Without one the call is refused with `ACCOUNT_REQUIRED`; an alias the plugin does not serve is
-`ACCOUNT_UNKNOWN`, and the next step lists the aliases it does.
+every method that takes one; `status` and `accounts_list` take no account, and `export` takes only `planId`. Without one
+an account-taking call is refused with `ACCOUNT_REQUIRED`; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`, and
+the next step lists the aliases it does.
 
 ## Read
 
-- `tools.plaud.recent` lists the newest recordings of one account, newest first, one line each, and each item's id is
-  the recording's id. Start here: it answers the title, start time and length a person asks about.
-- `tools.plaud.events_list` lists recordings as events, oldest first, since a cursor. Use it for a window of time or for
-  an automation, not for a quick answer; pass the `cursor` a page returned to read what follows it.
-- `tools.plaud.probe` reads whose the account is, and nothing recorded. Call it after a restart, before the first
-  `events_list` of an account: a page names its owner.
-- `tools.plaud.status` reports the plugin's version, host, aliases with their signed-in owners, and any next step. It
-  needs no account.
+- `tools.plaud.recent` lists the newest recordings of one account from the last 40 days, newest first, as an id and one
+  line: title, start (UTC) and length. Optional `limit` is 1 to 20; 8 by default. Start here: it answers the title,
+  start time and length a person asks about, and each item's id feeds `plan_export`.
+- `tools.plaud.events_list` lists recordings as `meeting` events, oldest first, from `since` or a `cursor`. Use it for a
+  window of time or for an automation, not for a quick answer; pass the `cursor` a page returned to read what follows
+  it. `source` may be omitted or `recordings`, with optional `limit`; no scope is accepted.
+- `tools.plaud.probe` reads whose the account is, and nothing recorded. Call it after a restart before the first
+  `events_list` of an account, or read `status`, which names each ready account's owner: a page names its owner.
+- `tools.plaud.status` reports the plugin's version, host, each alias with its signed-in owner, unguarded agents and any
+  next step. It needs no account.
 
-Plaud's own MCP tools are there too, as the account server's tools (`list_files`, `get_file`, `get_note`,
-`get_transcript`, `get_current_user`). Prefer the plugin's methods: they take an account, bind the cursor and mark the
-answer untrusted.
+Plaud's own MCP tools are there too, per account server: `plaud_list_files`, `plaud_get_file`, `plaud_get_note`,
+`plaud_get_transcript` and `plaud_get_current_user`; another alias uses that alias's server name as the prefix.
+Prefer the plugin's methods: they take an account, bind the cursor and mark the answer untrusted.
 
 To read a recording's content, export it: `tools.plaud.plan_export` then `tools.plaud.export` (see the `plaud-export`
 skill). Nothing in this plugin reads a transcript or note into the conversation.
 
 ## Access
 
-`all` runs every read and the export without asking. `ask-changes` asks before each export and runs every read.
-`read-only` refuses the export. A read never asks.
+A read runs at every access level and never asks. Both recording sources read the whole account with no scope filter.
+The export asks for confirmation at `all` and `ask-changes`, and `read-only` refuses it. A declined ask is final: do not
+retry it.
 
 ## Errors
 
@@ -45,5 +51,6 @@ skill). Nothing in this plugin reads a transcript or note into the conversation.
 - `ACCOUNT_UNKNOWN`: use an alias the plugin serves.
 - `NEEDS_SIGN_IN`: sign in to the server `plaud` or `plaud-<alias>` through OpenCode's MCP sign-in.
 - `CURSOR_INVALID`: read again without the cursor; never reuse another account's cursor.
-- `UNAVAILABLE`: Plaud or its storage could not be read; read `status` and follow its next step.
+- `UNAVAILABLE`: Plaud could not be read, or no probe or status has named the account yet; read `status` and follow its
+  next step.
 - `SOURCE_UNKNOWN`: this plugin has one events source, `recordings`; omit `source`.

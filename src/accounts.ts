@@ -5,7 +5,6 @@
  * Plaud's hosted MCP server holds the credentials, and OpenCode keys the OAuth per server. One server per alias, named
  * `plaud` for `default` and `plaud-<alias>` otherwise, all on the one endpoint in `src/provider/`.
  */
-import type { Plugin } from "@opencode/plugin"
 import { accountName, accountsOf, registerAccounts, type AccountSignal, type AccountsRegistration } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { serverName } from "./provider/client.js"
@@ -37,12 +36,8 @@ export interface AccountsContext {
   } | undefined
 }
 
-const hostContextIsAccountsContext = (context: Pick<Plugin.Context, "integration" | "mcp" | "event">): AccountsContext => context
-void hostContextIsAccountsContext
-
-/** Account registration result with per-alias revoke cleanup and watcher disposal. */
+/** Account registration result with watcher disposal. */
 export interface PlaudAccountsRegistration extends AccountsRegistration {
-  revoke(alias: string): Promise<void>
   dispose(): Promise<void>
 }
 
@@ -70,12 +65,6 @@ export async function registerPlaudAccounts(
   const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : []
   const lastState = new Map<string, { readonly connected: boolean; readonly credentialID?: string }>()
   const serverToAlias = new Map<string, string>(aliases.map((alias) => [accountName(manifest.plugin.name, alias), alias]))
-
-  const revoke = async (alias: string): Promise<void> => {
-    if (!aliases.includes(alias)) return
-    lastState.delete(alias)
-    await hooks.onRevoke?.(alias)
-  }
 
   const checkAlias = async (alias: string): Promise<void> => {
     if (context.mcp.list === undefined) return
@@ -132,7 +121,6 @@ export async function registerPlaudAccounts(
 
   return {
     ...registration,
-    revoke,
     async dispose() {
       stopped.abort()
       await watchTask?.catch(() => undefined)

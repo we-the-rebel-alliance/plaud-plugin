@@ -3,13 +3,17 @@ import { parseProbeInput, probeResult, PROBE_SCHEMA, SourceError } from "@we-the
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { TOOLS } from "../provider/client.js"
 import { ownerOf } from "../provider/owner.js"
+import { rememberOwner } from "./account-binding.js"
 import { refuseInput, refuseSource } from "./shared.js"
 import { RECORDINGS, type HandlerRuntime } from "./runtime.js"
 
 /** `probe`: the owner of one account, from Plaud's `get_current_user`. */
 export function probeHandler(runtime: HandlerRuntime): MethodHandler {
   return {
-    description: "Read the signed-in owner of one Plaud account. It reads the account's identity, never a recording.",
+    description:
+      "Read the signed-in owner of one Plaud account from Plaud's get_current_user. " +
+      "Input: optional source (only recordings) and account when several aliases exist. " +
+      "Reads no recording; call before events_list after a restart, or read status first.",
     input: {
       type: "object",
       properties: { source: { type: "string", description: "The source to probe; only recordings." } },
@@ -28,7 +32,7 @@ export function probeHandler(runtime: HandlerRuntime): MethodHandler {
           next: "Read status, and sign in to this account again if it shows a problem.",
         })
       }
-      runtime.owners.set(call.account, owner)
+      rememberOwner(runtime, call.account, owner)
       return probeResult({ source: RECORDINGS, account: call.account, owner })
     },
   }

@@ -30,6 +30,24 @@ export function owners(): Owners {
   }
 }
 
+/**
+ * Each alias's revision: it increments when the alias's sign-in is revoked or its verified owner changes, so a plan
+ * bound to an alias can never be reused for a different sign-in.
+ */
+interface AliasRevisions {
+  get(account: string): number
+  bump(account: string): void
+}
+
+/** A fresh, empty record of alias revisions: one per plugin instance. */
+export function aliasRevisions(): AliasRevisions {
+  const kept = new Map<string, number>()
+  return {
+    get: (account) => kept.get(account) ?? 0,
+    bump: (account) => void kept.set(account, (kept.get(account) ?? 0) + 1),
+  }
+}
+
 /** Non-secret per-alias summary returned by `accounts_list`. */
 export interface AccountListEntry {
   readonly account: string
@@ -74,4 +92,6 @@ export interface HandlerRuntime {
   agentRules(agent: string): Promise<readonly import("../export/matcher.js").Rule[]>
   sessionRules(sessionID: string): Promise<readonly import("../export/matcher.js").Rule[]>
   readonly owners: Owners
+  /** Each alias's revision, bumped when its sign-in or verified owner changes. */
+  readonly revisions: AliasRevisions
 }

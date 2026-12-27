@@ -1,7 +1,7 @@
 {
   "$comment": "Recorded from the synthetic two-account Plaud provider through the plugin's own handlers: events, a list snapshot, probe and status. Every owner and recording is invented; the vendor's MCP tools are declared as mcp:<tool> and have no handler.",
   "plugin": "@we-the-rebel-alliance/plaud-plugin",
-  "namespace": "Plaud voice recordings: list an account's recordings as events, read the newest as a list, and export one recording's audio, transcript or note to a local file. Reads only, plus one local export; Plaud's own MCP tools pass through.",
+  "namespace": "Read a Plaud account's voice recordings: newest as a list, events by cursor, and Plaud's own MCP reads passed through; preview then export one recording's audio, transcript block or note to a local file. Not for other meeting recorders, dictation or read-aloud. Reads only plus one local export.",
   "accounts": {
     "real": false,
     "aliases": [
@@ -56,7 +56,10 @@
                 "text": "Recorded for 1 min.",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:876a6be7b06102ba240e56b8bbc79601c2a5cb7b8ea84542812df2c32eeeb24a"
+                "ids": {
+                  "recordingId": "w-1"
+                },
+                "hash": "sha256:0309e6bc618c33f0fff152133eacaca6a70eac1774a5527910a0f09478cc2000"
               },
               {
                 "source": "recordings",
@@ -70,7 +73,10 @@
                 "text": "Recorded for 2 min.",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:04d8998293d52464337720b15aa031e1fa634ab243d35fcfc079a49b31b0438a"
+                "ids": {
+                  "recordingId": "w-2"
+                },
+                "hash": "sha256:42f1db702a80b95aa1befb12f6f31f01611fb5cca8c72296c7c1a556dcdfda44"
               },
               {
                 "source": "recordings",
@@ -84,7 +90,10 @@
                 "text": "Recorded for 1 h 0 min.",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:20594889d1ee165770ea0bed9e9a7c45b408b42b53068401576addad1e4ffe50"
+                "ids": {
+                  "recordingId": "w-3"
+                },
+                "hash": "sha256:2bf0a0d67262c3bb9c48ad836dc38a77de721ff0286340134d4061e6387f9100"
               },
               {
                 "source": "recordings",
@@ -95,13 +104,16 @@
                 "thread": null,
                 "actors": [],
                 "title": "Voice memo",
-                "text": "Recorded for 1 min.",
+                "text": "Recorded for 30 s.",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:bfd1431783644a821b77413254c7a4441532e772acac6397181ce1099b8514dd"
+                "ids": {
+                  "recordingId": "w-4"
+                },
+                "hash": "sha256:6774a50a9d4347da22eb396361575d1132d7e2235c13bf15d87c28bc6e0607cb"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAifQ",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAiLCJnIjowfQ",
             "more": false,
             "trust": "untrusted",
             "refused": [
@@ -139,13 +151,16 @@
                 "thread": null,
                 "actors": [],
                 "title": "Grocery list",
-                "text": "Recorded for 1 min.",
+                "text": "Recorded for 45 s.",
                 "url": null,
                 "labels": [],
-                "hash": "sha256:bf1afa5d4b5ca59c810b31318fe9a2b17afc4cc783bd3de71d89fe4b01e14e40"
+                "ids": {
+                  "recordingId": "p-1"
+                },
+                "hash": "sha256:bbed114aaaa6941553ad8df22f5888525cacf43d9b1b31ffcb4c015aeab24a8e"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiJkMTk0NjYwYzJmYjZmODNmIiwiYSI6InBlcnNvbmFsIiwibyI6InBsYXVkOnVzZXItcGVyc29uYWwiLCJsIjoiU2FtIiwidCI6MTc5MzkwMTYwMDAwMCwiaSI6InAtMSIsImYiOjE3OTM0OTEyMDAwMDAsImMiOjE3OTM0OTEyMDAwMDAsIm4iOjE3OTUxMzI4MDAwMDAsImsiOiJIZTV1In0",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiJkMTk0NjYwYzJmYjZmODNmIiwiYSI6InBlcnNvbmFsIiwibyI6InBsYXVkOnVzZXItcGVyc29uYWwiLCJsIjoiU2FtIiwidCI6MTc5MzkwMTYwMDAwMCwiaSI6InAtMSIsImYiOjE3OTM0OTEyMDAwMDAsImMiOjE3OTM0OTEyMDAwMDAsIm4iOjE3OTUxMzI4MDAwMDAsImsiOiJIZTV1IiwiZyI6MH0",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/plaud-plugin",
@@ -167,7 +182,7 @@
               "label": "Ana"
             },
             "events": [],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTUxMzI4MDAwMDAsImkiOiIiLCJmIjoxNzk1MTMyODAwMDAwLCJjIjoxNzk1MTMyODAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiIn0",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTUxMzI4MDAwMDAsImkiOiIiLCJmIjoxNzk1MTMyODAwMDAwLCJjIjoxNzk1MTMyODAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiIiwiZyI6MH0",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/plaud-plugin",
@@ -178,7 +193,7 @@
           "input": {
             "source": "recordings",
             "account": "personal",
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAifQ"
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAiLCJnIjowfQ"
           },
           "expect": "CURSOR_INVALID",
           "refuses": "CURSOR_INVALID: the cursor was not issued by events_list for the recordings of the Plaud account \"personal\". Next step: Start again: call events_list for \"personal\" with since, without a cursor."
@@ -236,7 +251,7 @@
             "items": [
               {
                 "id": "w-4",
-                "text": "Voice memo · 2026-11-10 07:00 UTC · 1 min"
+                "text": "Voice memo · 2026-11-10 07:00 UTC · 30 s"
               },
               {
                 "id": "w-3",
@@ -259,14 +274,12 @@
     "emitted": [],
     "status": {
       "name": "plaud",
-      "version": "0.0.7",
+      "version": "0.0.0-beta",
       "host": {
-        "version": "2.6.4",
-        "range": ">=2.5.1 <2.7.0",
-        "tested": [
-          "2.6.4",
-          "2.5.1"
-        ]
+        "version": "2.6.7",
+        "range": "2.6.7",
+        "tested": [],
+        "note": "OpenCode 2.6.7 is the supported target for plaud, and has not been recorded as tested yet."
       },
       "state": "ready",
       "accounts": [

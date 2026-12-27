@@ -1,6 +1,6 @@
 /** Plaud's payload readers and the host result unwrapping: the shapes the methods depend on. */
 import { describe, expect, it } from "vitest"
-import { resultData, unwrap } from "../src/provider/client.js"
+import { createProvider, providerReason, resultData, unwrap } from "../src/provider/client.js"
 import { ownerOf } from "../src/provider/owner.js"
 import { audioUrl, recordingList, recordingMeta } from "../src/provider/recordings.js"
 import { noteTabs } from "../src/provider/note.js"
@@ -22,6 +22,107 @@ describe("the host's result", () => {
   })
 })
 
+describe("createProvider", () => {
+  it("addresses the account's own server, refuses a missing server, and never retries a failed read", async () => {
+    const attempts: string[] = []
+    const executors = [
+      {
+        id: "plaud_list_files",
+        async execute() {
+          attempts.push("plaud_list_files")
+          throw new Error("Permission denied: list_files")
+        },
+      },
+      {
+        id: "plaud-work_list_files",
+        async execute() {
+          attempts.push("plaud-work_list_files")
+          return { output: "ok" }
+        },
+      },
+    ]
+    const provider = createProvider(async () => executors as never)
+    const call = {} as never
+    expect(await provider.read("work", "list_files", {}, call)).toBe("ok")
+    expect(attempts).toEqual(["plaud-work_list_files"])
+    await expect(provider.read("default", "list_files", {}, call)).rejects.toThrow(/^PERMISSION_DENIED: plaud_list_files was refused/)
+    expect(attempts).toEqual(["plaud-work_list_files", "plaud_list_files"])
+    const empty = createProvider(async () => [])
+    await expect(empty.read("work", "get_file", {}, call)).rejects.toThrow(/^NEEDS_SIGN_IN: The plaud-work server is not connected/)
+  })
+
+  it("withholds credential-bearing provider messages whole, including colon and query forms, without echoing them", () => {
+    const signed = "https://files.example.test/audio/rec-1.mp3?X-Amz-Signature=fixture-secret&X-Amz-Credential=credential-value"
+    const cases = [
+      `File not found: see ${signed}\nsecond line`,
+      "X-Amz-Signature: secret-colon-value",
+      "Authorization: token-colon-value",
+      "token: abc123",
+      "presigned_url: secret-presign",
+      "?token=query-secret&key=another-secret",
+      "Cookie: session=secret-cookie",
+    ]
+    for (const text of cases) {
+      const reason = providerReason(new Error(text))
+      expect(reason).toContain("withheld")
+      for (const secret of ["fixture-secret", "credential-value", "secret-colon-value", "token-colon-value", "abc123", "secret-presign", "query-secret", "another-secret", "secret-cookie", "https://"]) {
+        expect(reason, text).not.toContain(secret)
+      }
+    }
+    const bearer = ["abcdefghijklmnopqrstuvwxyz", "0123456789"].join("")
+    const tokenReason = providerReason(new Error(`Authorization: Bearer ${bearer} X-Amz-Signature=secret-token`))
+    expect(tokenReason).not.toContain(bearer)
+    expect(tokenReason).not.toContain("secret-token")
+    expect(providerReason(new Error("page_size must be at least 10"))).toBe("page_size must be at least 10")
+  })
+
+  it("withholds quoted JSON credential fields, including short values, and any non-allowlisted message", () => {
+    const cases: readonly [string, string][] = [
+      [JSON.stringify({ ["pass" + "word"]: "short" }), "short"],
+      ['{"password": "x"}', "password"],
+      ['{"signature":"ab"}', "ab"],
+      ['{"X-Amz-Signature":"s"}', "Signature"],
+      ['"password": "p"', "password"],
+      ['"signature": "sig"', "signature"],
+      ['{\\"password\\":\\"escaped\\"}', "escaped"],
+      ['{"token":""}', "token"],
+      ["pwd: a", "pwd"],
+      ['sig="z"', "z"],
+    ]
+    for (const [text, secret] of cases) {
+      const reason = providerReason(new Error(text))
+      expect(reason, text).toContain("withheld")
+      expect(reason, text).not.toContain(secret)
+    }
+    const hidden = providerReason(new Error("unexpected upstream detail from a server"))
+    expect(hidden).toContain("withheld")
+    expect(hidden).not.toContain("unexpected")
+    expect(providerReason(new Error("Permission denied: list_files"))).toBe("Permission denied: list_files")
+    expect(providerReason(new Error("Permission denied: work:get_file"))).toBe("the provider returned an error whose message was withheld")
+  })
+
+  it("sanitizes an executor failure before it becomes a SourceError", async () => {
+    const signed = "https://files.example.test/audio/rec-1.mp3?X-Amz-Signature=fixture-secret"
+    const provider = createProvider(async () => [
+      {
+        id: "plaud-work_get_file",
+        async execute() {
+          throw new Error(`File not found: see ${signed}`)
+        },
+      },
+    ] as never)
+    const message = await provider.read("work", "get_file", {}, {} as never).then(
+      () => {
+        throw new Error("expected a refusal")
+      },
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    )
+    expect(message).toMatch(/^UNAVAILABLE: plaud-work_get_file failed: the provider returned an error whose message was withheld/)
+    expect(message).not.toContain("fixture-secret")
+    expect(message).not.toContain("https://")
+  })
+})
+
 describe("recordingMeta", () => {
   it("adds Z to a Plaud time with no zone, and keeps milliseconds", () => {
     const meta = recordingMeta({ id: "rec-1", name: "Weekly sync", start_at: "2026-10-01T09:00:00", created_at: "2026-10-01T10:00:00", duration: 63_500.4 }, "rec-1")
@@ -32,6 +133,12 @@ describe("recordingMeta", () => {
       createdAt: "2026-10-01T10:00:00.000Z",
       durationMs: 63_500,
     })
+  })
+
+  it("does not treat start_at as the upload time when created_at is absent", () => {
+    const meta = recordingMeta({ id: "rec-1", name: "Weekly sync", start_at: "2026-10-01T09:00:00" }, "rec-1")
+    expect(meta.startedAt).toBe("2026-10-01T09:00:00.000Z")
+    expect(meta.createdAt).toBeUndefined()
   })
 
   it("refuses a payload that is not a recording", () => {
@@ -98,15 +205,24 @@ describe("noteTabs", () => {
 })
 
 describe("ownerOf", () => {
-  it("uses the plaud scheme, prefers the user id, and labels with the email or the name Plaud gives", () => {
-    expect(ownerOf({ data: { id: "user-1", nickname: "Ana", email: "Ana@example.test" } })).toEqual({ id: "plaud:user-1", label: "ana@example.test" })
+  it("uses the exact Plaud subject id under the plaud scheme, preferring id over user_id, and a readable label", () => {
+    expect(ownerOf({ data: { id: "User-1", nickname: "Ana", email: "Ana@example.test" } })).toEqual({ id: "plaud:User-1", label: "ana@example.test" })
     expect(ownerOf({ user_id: "u-2", name: "Sam" })).toEqual({ id: "plaud:u-2", label: "Sam" })
-    expect(ownerOf({ email: "sam@example.test" })).toEqual({ id: "plaud:sam@example.test", label: "sam@example.test" })
     expect(ownerOf({ id: "user-3", nickname: "Ana" })).toEqual({ id: "plaud:user-3", label: "Ana" })
+    // A colon is part of the subject and is preserved exactly.
+    expect(ownerOf({ id: "team:42", name: "Lab" })).toEqual({ id: "plaud:team:42", label: "Lab" })
   })
 
-  it("answers undefined when Plaud names neither an id nor an email", () => {
+  it("rejects a missing or malformed subject and never invents one from an e-mail address", () => {
+    expect(ownerOf({ email: "sam@example.test" })).toBeUndefined()
     expect(ownerOf({ nickname: "Nobody" })).toBeUndefined()
     expect(ownerOf("nope")).toBeUndefined()
+    for (const id of ["", " user-1", "user-1 ", "user 1", "user\t1", "user\n1", "   "]) {
+      expect(ownerOf({ id, user_id: "valid-id" }), JSON.stringify(id)).toBeUndefined()
+    }
+    expect(ownerOf({ id: 42, user_id: "valid-id" })).toBeUndefined()
+    // The owner id is `plaud:` plus the subject, at most 320 characters: the raw subject cap is 314.
+    expect(ownerOf({ id: "x".repeat(314) })).toEqual({ id: `plaud:${"x".repeat(314)}`, label: "x".repeat(200) })
+    expect(ownerOf({ id: "x".repeat(315) })).toBeUndefined()
   })
 })

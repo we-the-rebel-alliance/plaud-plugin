@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/plaud-plugin",
-  "version": "0.0.7",
+  "version": "0.0.0-beta",
   "description": "Plaud voice recordings: an events source, a recent-recordings snapshot and a local export through Plaud's MCP server",
   "private": true,
   "license": "MIT",
@@ -40,11 +40,11 @@
     "plaud"
   ],
   "capabilities": {
-    "version": 1,
+    "version": 2,
     "plugin": {
       "name": "plaud",
       "title": "Plaud",
-      "summary": "Plaud voice recordings: list an account's recordings as events, read the newest as a list, and export one recording's audio, transcript or note to a local file. Reads only, plus one local export; Plaud's own MCP tools pass through.",
+      "summary": "Read a Plaud account's voice recordings: newest as a list, events by cursor, and Plaud's own MCP reads passed through; preview then export one recording's audio, transcript block or note to a local file. Not for other meeting recorders, dictation or read-aloud. Reads only plus one local export.",
       "vendor": {
         "id": "plaud",
         "name": "Plaud",
@@ -65,11 +65,8 @@
         }
       ],
       "host": {
-        "opencode": ">=2.5.1 <2.7.0",
-        "tested": [
-          "2.6.4",
-          "2.5.1"
-        ]
+        "opencode": "2.6.7",
+        "tested": []
       }
     },
     "accounts": {
@@ -90,7 +87,7 @@
             "read-only"
           ],
           "default": "all",
-          "description": "How much the plugin's methods may do. Reads run at every level; the export runs at all, asks at ask-changes and is refused at read-only."
+          "description": "How much the plugin's methods may do. Reads run at every level; the export asks for confirmation at all and ask-changes, and is refused at read-only."
         },
         "accounts": {
           "type": "object",
@@ -105,7 +102,7 @@
         "allowUntestedHost": {
           "type": "boolean",
           "default": false,
-          "description": "Start outside the tested OpenCode range instead of refusing with HOST_UNTESTED."
+          "description": "Accepted and has no effect. The plugin starts on other OpenCode versions, and status reports them as untested."
         },
         "url": {
           "type": "string",
@@ -173,13 +170,18 @@
       "plan_export": {
         "class": "read",
         "accounts": "optional",
+        "operations": [
+          "get_current_user"
+        ],
         "plans": true
       },
       "export": {
         "class": "export",
         "accounts": "optional",
+        "effect": "ask",
         "commits": "plan_export",
         "operations": [
+          "get_current_user",
           "get_file",
           "get_note",
           "get_transcript"
@@ -211,6 +213,7 @@
         "id": "plaud.recordings",
         "kind": "events",
         "reads": "meeting",
+        "category": "meeting",
         "method": "events_list",
         "input": {
           "source": "recordings"
@@ -235,7 +238,21 @@
         "id": "plaud.recent",
         "kind": "snapshot",
         "output": "list",
+        "category": "meeting",
         "method": "recent",
+        "params": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 8,
+            "describe": "How many recordings, newest first; 8 by default.",
+            "binding": {
+              "kind": "authority",
+              "capability": "plaud.recent.limit"
+            }
+          }
+        },
         "service": {
           "id": "plaud.recordings",
           "label": "Recordings"
@@ -253,7 +270,12 @@
     "actions": [
       {
         "id": "plaud.export",
-        "effect": "local",
+        "title": "Export recording",
+        "description": "Write one recording's audio, a transcript block or its note tabs to a file inside an export root.",
+        "reversible": false,
+        "effects": [
+          "local"
+        ],
         "preview": "plan_export",
         "commit": "export",
         "input": {
@@ -310,25 +332,94 @@
           "additionalProperties": false
         },
         "output": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string"
+          "oneOf": [
+            {
+              "type": "object",
+              "description": "The preview plan: the account and canonical file the commit will write, without its future size or hash.",
+              "properties": {
+                "account": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "recordingId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "audio",
+                    "transcript",
+                    "note"
+                  ]
+                },
+                "block": {
+                  "type": "string",
+                  "enum": [
+                    "transaction",
+                    "transaction_polish",
+                    "outline",
+                    "mark_memo"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "overwrite": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "account",
+                "recordingId",
+                "kind",
+                "path",
+                "overwrite"
+              ],
+              "additionalProperties": false
             },
-            "bytes": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "sha256": {
-              "type": "string"
+            {
+              "type": "object",
+              "description": "The commit receipt: the file written, its size and SHA-256.",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sha256": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "path",
+                "bytes",
+                "sha256"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "path",
-            "bytes",
-            "sha256"
+          ]
+        },
+        "appliesTo": {
+          "sources": [
+            "plaud.recordings",
+            "plaud.recent"
           ],
-          "additionalProperties": false
+          "events": [
+            {
+              "kind": "meeting",
+              "input": {
+                "recordingId": "ids.recordingId",
+                "account": "account"
+              }
+            }
+          ]
         }
       }
     ],
@@ -350,12 +441,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@opencode/client": "2.6.4",
-    "@opencode/core": "2.6.4",
-    "@opencode/plugin": "2.6.4",
-    "@opencode/sdk": "2.6.4",
+    "@opencode/client": "2.6.7",
+    "@opencode/core": "2.6.7",
+    "@opencode/plugin": "2.6.7",
+    "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.0.5",

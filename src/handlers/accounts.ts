@@ -50,7 +50,9 @@ async function entryFor(runtime: HandlerRuntime, alias: string): Promise<Account
 /** `accounts_list`: list every configured alias with its server, non-secret owner/label and active state. */
 export function accountsHandler(runtime: HandlerRuntime): MethodHandler {
   return {
-    description: "List every configured Plaud account alias with its server, non-secret owner label and whether its sign-in is active.",
+    description:
+      "List every configured Plaud account alias with its server name, non-secret owner or label and whether its sign-in is active. " +
+      "Takes no input and no account; does not change credentials.",
     input: EMPTY,
     output: ACCOUNTS_SCHEMA,
     async run(input) {

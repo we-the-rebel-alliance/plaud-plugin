@@ -91,13 +91,13 @@ export function renderNote(doc: NoteDocument): string {
   return finish(lines)
 }
 
-/** The machine's local calendar date the recording started, from a UTC ISO timestamp. */
+/** The UTC calendar date the recording started, from a UTC ISO timestamp. */
 function recordedOn(recording: RecordingMeta): string | undefined {
   const timestamp = recording.startedAt ?? recording.createdAt
   if (timestamp === undefined) return undefined
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return undefined
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
 }
 
 function frontmatter(recording: RecordingMeta, kind: "transcript" | "note", exportedAt: Date, block?: TranscriptBlock): string[] {

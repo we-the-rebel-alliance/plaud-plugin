@@ -27,17 +27,6 @@ export function underRoot(path: string, root: string): boolean {
   return target === base || target.startsWith(base.endsWith(sep) ? base : `${base}${sep}`)
 }
 
-/** The export root that holds `path`, or a refusal naming every root. */
-export function containingRoot(path: string, roots: readonly string[]): string {
-  const found = roots.find((root) => underRoot(path, root))
-  if (found !== undefined) return found
-  throw new SourceError({
-    code: "PERMISSION_DENIED",
-    what: `${path} is outside the export roots (${roots.join(", ")})`,
-    next: "Choose a destination inside an export root, or add a folder to the exportRoots option.",
-  })
-}
-
 /** The real path of a folder that may not exist yet: realpath the longest existing ancestor, then rejoin the rest. */
 export async function realFolder(folder: string): Promise<string> {
   const rest: string[] = []
@@ -55,25 +44,66 @@ export async function realFolder(folder: string): Promise<string> {
 
 type Write = (chunk: Uint8Array) => Promise<void>
 
+async function allowedRoots(roots: readonly string[]): Promise<readonly { readonly real: string }[]> {
+  return Promise.all(roots.map(async (root) => ({ real: await realFolder(root) })))
+}
+
 /**
- * The destination's real path inside an export root. Missing folders are created (0700) one level at a time below the
- * root's real path, so a symlink that leads out of the roots is refused before anything is created through it.
+ * The canonical file target for `path` inside `roots`, without creating anything: `..` is resolved and every existing
+ * symlinked ancestor is followed through the longest existing path, exactly as `prepare` does. A path whose real
+ * ancestor leaves the roots, or that is itself a root, is refused.
  */
-export async function prepare(path: string, roots: readonly string[], overwrite: boolean): Promise<string> {
-  const root = resolve(containingRoot(path, roots))
-  if (resolve(path) === root) {
+export async function canonicalTarget(path: string, roots: readonly string[]): Promise<string> {
+  const normalized = resolve(path)
+  const allowed = await allowedRoots(roots)
+  const insideLexical = roots.some((root) => underRoot(normalized, resolve(root)))
+  const insideReal = allowed.some((item) => normalized !== item.real && underRoot(normalized, item.real))
+  if (!insideLexical && !insideReal) outsideRoots(path, roots)
+  if (roots.some((root) => normalized === resolve(root)) || allowed.some((item) => normalized === item.real)) {
     throw new SourceError({ code: "INPUT_INVALID", what: `${path} is an export root, not a file`, next: "Pass a file path inside it." })
   }
-  await mkdir(root, { recursive: true, mode: 0o700 })
-  const allowed = await Promise.all(roots.map((item) => realpath(item).catch(() => resolve(item))))
-  let directory = await realpath(root)
-  for (const part of relativeParts(root, dirname(path))) {
+  const directory = await realFolder(dirname(normalized))
+  if (!allowed.some((item) => underRoot(directory, item.real))) outsideRoots(path, roots)
+  return join(directory, basename(normalized))
+}
+
+/** True when a canonical or normalised target path lies strictly inside a root's canonical folder. */
+export async function withinRoots(path: string, roots: readonly string[]): Promise<boolean> {
+  const normalized = resolve(path)
+  const allowed = await allowedRoots(roots)
+  return allowed.some((item) => normalized !== item.real && underRoot(normalized, item.real))
+}
+
+/**
+ * The destination's real path inside an export root. Missing folders are created (0700) one level at a time below the
+ * root's real path, so a symlink that leads out of the roots is refused before anything is created through it. A planned
+ * commit must equal the canonical target the preview showed; a changed target is refused.
+ */
+export async function prepare(path: string, roots: readonly string[], overwrite: boolean): Promise<string> {
+  const canonical = await canonicalTarget(path, roots)
+  const expected = resolve(path)
+  if (canonical !== expected) {
+    throw new SourceError({ code: "PLAN_INVALID", what: `${expected} is now ${canonical}, so the export target changed since the plan`, next: "Plan the export again, then commit the planId it answers." })
+  }
+  const allowed = await allowedRoots(roots)
+  const root = allowed.find((item) => canonical !== item.real && underRoot(canonical, item.real))
+  if (root === undefined) outsideRoots(path, roots)
+  await mkdir(root.real, { recursive: true, mode: 0o700 })
+  const realRoot = await realpath(root.real)
+  if (realRoot !== root.real) {
+    throw new SourceError({ code: "PLAN_INVALID", what: `${expected} is now ${canonical}, so the export root changed since the plan`, next: "Plan the export again, then commit the planId it answers." })
+  }
+  let directory = realRoot
+  for (const part of relativeParts(root.real, dirname(canonical))) {
     const next = join(directory, part)
     await mkdir(next, { mode: 0o700 }).catch((error: unknown) => (errorCode(error) === "EEXIST" ? undefined : Promise.reject(error)))
     directory = await realpath(next)
-    if (!allowed.some((item) => underRoot(directory, item))) outsideRoots(path, roots)
+    if (!allowed.some((item) => underRoot(directory, item.real))) outsideRoots(path, roots)
   }
-  const target = join(directory, basename(path))
+  const target = join(directory, basename(canonical))
+  if (target !== canonical) {
+    throw new SourceError({ code: "PLAN_INVALID", what: `${expected} is now ${target}, so the export target changed while preparing it`, next: "Plan the export again, then commit the planId it answers." })
+  }
   const existing = await lstat(target).catch((error: unknown) => (errorCode(error) === "ENOENT" ? undefined : Promise.reject(error)))
   if (existing?.isDirectory()) throw new SourceError({ code: "INPUT_INVALID", what: `${target} is a folder`, next: "Pass a file path, or omit destination for the default file name." })
   if (existing !== undefined && !overwrite) alreadyExists(target)
@@ -87,8 +117,23 @@ function relativeParts(root: string, directory: string): string[] {
   return relative.split(sep).filter((part) => part !== "")
 }
 
-/** Writes, hashes and fsyncs a private staging file beside the destination, then publishes it. */
-export async function publish(path: string, overwrite: boolean, produce: (write: Write) => Promise<void>): Promise<{ path: string; bytes: number; sha256: string }> {
+/**
+ * A final publication fence: `verify` may await fresh external authority after the staging file is synced and closed,
+ * then `check` is the synchronous last check immediately before placement. Any failure leaves the staging file cleaned
+ * up and the destination and unrelated files untouched.
+ */
+export interface PublishFence {
+  verify(): Promise<void>
+  check(): void
+}
+
+/** Writes, hashes and fsyncs a private staging file beside the destination, then publishes it after the final fence. */
+export async function publish(
+  path: string,
+  overwrite: boolean,
+  produce: (write: Write) => Promise<void>,
+  fence: PublishFence,
+): Promise<{ path: string; bytes: number; sha256: string }> {
   const staging = join(dirname(path), `.plaud-export-${randomBytes(8).toString("hex")}.partial`)
   const hash = createHash("sha256")
   const handle = await open(staging, "wx", 0o600)
@@ -104,6 +149,10 @@ export async function publish(path: string, overwrite: boolean, produce: (write:
     } finally {
       await handle.close()
     }
+    // Fresh verification happens after sync and close; the synchronous check runs immediately before placement, with no
+    // intervening await between that check and the placement call.
+    await fence.verify()
+    fence.check()
     await place(staging, path, overwrite)
     return { path, bytes, sha256: hash.digest("hex") }
   } finally {
@@ -128,7 +177,7 @@ async function place(staging: string, path: string, overwrite: boolean): Promise
  * Fetches the audio, following redirects by hand: each hop must be https (or loopback http) with no user info, and a
  * local address may not be reached through a link that was not local.
  */
-export async function download(link: string, options: { readonly maxBytes: number; readonly signal: AbortSignal; readonly local: (url: URL) => boolean }): Promise<Response> {
+export async function download(link: string, options: { readonly maxBytes: number; readonly signal: AbortSignal }): Promise<Response> {
   const start = parseLink(link)
   let url = start
   for (let redirects = 0; ; redirects++) {
@@ -158,7 +207,7 @@ export async function download(link: string, options: { readonly maxBytes: numbe
     if (redirects === MAX_REDIRECTS) throw new SourceError({ code: "UNAVAILABLE", what: `Plaud's audio link redirected more than ${MAX_REDIRECTS} times`, next: "Retry later." })
     const location = response.headers.get("location")
     const next = location === null ? null : URL.parse(location, url.href)
-    if (next === null || !safeHop(next, options.local) || (options.local(next) && !options.local(url))) {
+    if (next === null || !safeHop(next) || (onThisMachine(next) && !onThisMachine(url))) {
       // The link and its target are credentials: the message names neither.
       throw new SourceError({ code: "UNAVAILABLE", what: "Plaud's audio link redirected to an address that is not a valid https URL", next: "Retry later." })
     }
@@ -167,17 +216,17 @@ export async function download(link: string, options: { readonly maxBytes: numbe
 }
 
 /** The signed audio link as a URL. The link is a credential, so no error names it. */
-export function parseLink(link: string, local: (url: URL) => boolean = onThisMachine): URL {
+export function parseLink(link: string): URL {
   const url = URL.parse(link)
-  if (url === null || !safeHop(url, local)) {
+  if (url === null || !safeHop(url)) {
     throw new SourceError({ code: "UNAVAILABLE", what: "Plaud returned an audio link that is not a valid https URL", next: "Retry later." })
   }
   return url
 }
 
 /** https, or plain http on this machine only, with no user name or password in it. */
-function safeHop(url: URL, local: (url: URL) => boolean): boolean {
-  return (url.protocol === "https:" || (url.protocol === "http:" && local(url))) && url.username === "" && url.password === ""
+function safeHop(url: URL): boolean {
+  return (url.protocol === "https:" || (url.protocol === "http:" && onThisMachine(url))) && url.username === "" && url.password === ""
 }
 
 /** Streams the body into staging under the byte cap, telling the caller how far it got. */

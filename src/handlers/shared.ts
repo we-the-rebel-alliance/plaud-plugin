@@ -1,4 +1,4 @@
-/** The shapes and refusals the handlers share. */
+/** The shapes, refusals and formatting the handlers share. */
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 
@@ -16,4 +16,11 @@ export function refuseInput(problems: readonly string[]): never {
 /** Refuse a source this plugin does not have. */
 export function refuseSource(source: string): never {
   throw new SourceError({ code: "SOURCE_UNKNOWN", what: `${source} is not a source of plaud`, next: "Read the recordings source, or omit source." })
+}
+
+/** A recording length: whole seconds below a minute, then whole minutes, then hours and minutes. */
+export function formatDuration(ms: number): string {
+  if (ms < 60_000) return `${Math.max(0, Math.floor(ms / 1000))} s`
+  const minutes = Math.round(ms / 60_000)
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }

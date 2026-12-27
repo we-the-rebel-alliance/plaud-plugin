@@ -5,7 +5,7 @@
  * host's own executors, `<server>_<tool>` (for example `plaud-work_list_files`), with the caller's tool context, so the
  * host's permission rules for those reads still apply. Nothing here holds a token, a refresh token or a URL query.
  */
-import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountName, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 
 /** Plaud's hosted MCP endpoint, the one its accounts share; `options.url` replaces it. */
@@ -71,10 +71,17 @@ export function createProvider(tools: () => Promise<readonly ToolExecutor[]>): P
       try {
         return resultData((await executor.execute(args as never, call as never)) as { readonly output?: unknown; readonly content?: unknown })
       } catch (error) {
-        if (error instanceof SourceError) throw error
-        const message = error instanceof Error ? error.message : String(error)
-        const reason = message.split("\n", 1)[0] ?? message
-        if (/^Permission denied/i.test(reason)) {
+        if (error instanceof SourceError) {
+          throw new SourceError({
+            code: error.code,
+            what: providerReason(error.what),
+            next: providerReason(error.next),
+            ...(error.retryAfterSec === undefined ? {} : { retryAfterSec: error.retryAfterSec }),
+            ...(error.gap === undefined ? {} : { gap: error.gap }),
+          })
+        }
+        const reason = providerReason(error)
+        if (/^Permission denied/i.test(providerMessage(error).split(/\r?\n/, 1)[0] ?? "")) {
           throw new SourceError({
             code: "PERMISSION_DENIED",
             what: `${id} was refused: ${reason}`,
@@ -89,6 +96,54 @@ export function createProvider(tools: () => Promise<readonly ToolExecutor[]>): P
       }
     },
   }
+}
+
+/** The credential-bearing field names, with an optional quote or escaped quote on either side of the key. */
+const CREDENTIAL_KEY =
+  "[A-Za-z0-9_.-]*(?:signature|credential|token|secret|password|passwd|authorization|auth|cookie|api[-_]?key|access[-_]?key|private[-_]?key|session[-_]?id|presign(?:ed)?(?:[-_]?url)?)[A-Za-z0-9_.-]*|sig|pwd"
+
+/**
+ * Whether a provider message may carry a credential: a URL, a query pair, an authorisation scheme, a token-shaped
+ * value, or a credential-bearing name in `name=value`, `name: value`, quoted or JSON form, with any value length.
+ */
+const CREDENTIAL_BEARING = [
+  /\bhttps?:\/\/[^\s<>"')\]]+/i,
+  /[?&][^=\s&]+=[^&\s]*/,
+  /\b(?:Bearer|Basic)\s+\S+/i,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/i,
+  /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/i,
+  new RegExp(
+    `(?:\\\\?["'])?\\b(?:${CREDENTIAL_KEY})\\b(?:\\\\?["'])?\\s*[:=]\\s*(?:"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|\\\\?["'](?:[^"\\\\]|\\\\.)*\\\\?["']|[^\\s,;}\\]]+)`,
+    "i",
+  ),
+]
+
+/** The only provider messages passed through: known non-sensitive validation and permission refusals. */
+const SAFE_PROVIDER_REASONS = [
+  /^page_size must be (?:at least|at most|between) [0-9]{1,6}(?: and [0-9]{1,6})?$/i,
+  /^Permission denied(?:: (?:list_files|get_file|get_note|get_transcript|get_current_user|plaud(?:-[a-z][a-z0-9]{0,31})?_[a-z_]{1,32}|plaud\.[a-z_]{1,32}))?$/i,
+]
+
+const WITHHELD_CREDENTIAL = "the provider returned an error whose message was withheld because it may contain a credential"
+const WITHHELD = "the provider returned an error whose message was withheld"
+
+/**
+ * A provider error's safe reason. Any message that may carry a credential (a URL, query pair, authorisation scheme,
+ * token-shaped value or credential-bearing name-value pair, including quoted JSON and short values) is withheld whole
+ * without echoing any of it. A message is passed through only when it is an allowlisted non-sensitive error; anything
+ * else is withheld whole too. A safe reason is redacted and cut to the contract's reason length.
+ */
+export function providerReason(error: unknown): string {
+  const message = providerMessage(error)
+  if (CREDENTIAL_BEARING.some((pattern) => pattern.test(message))) return WITHHELD_CREDENTIAL
+  const first = message.split(/\r?\n/, 1)[0] ?? message
+  const trimmed = first.trim()
+  if (!SAFE_PROVIDER_REASONS.some((pattern) => pattern.test(trimmed))) return WITHHELD
+  return redactReason(first)
+}
+
+function providerMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /**

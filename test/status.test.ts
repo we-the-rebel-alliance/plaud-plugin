@@ -30,7 +30,12 @@ describe("status", () => {
     expect(status).toEqual({
       name: "plaud",
       version,
-      host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] },
+      host: {
+        version: "2.6.7",
+        range: "2.6.7",
+        tested: [],
+        note: "OpenCode 2.6.7 is the supported target for plaud, and has not been recorded as tested yet.",
+      },
       state: "ready",
       accounts: [
         { alias: "work", state: "ready", owner: { id: "plaud:user-work", label: "Ana" } },
@@ -42,6 +47,17 @@ describe("status", () => {
     expect(checkManifest(manifest).ok).toBe(true)
     expect(packageName).toBe("@we-the-rebel-alliance/plaud-plugin")
     expect(STATUS_SCHEMA).toBeDefined()
+  })
+
+  it("starts on an untested host and reports that truthfully, naming the supported target", async () => {
+    const runtime = runtimeFor({ hostVersion: "2.7.0" })
+    const status = (await run(runtime, "status", {})) as Status & { host: { note?: string } }
+    expect(status.host).toEqual({
+      version: "2.7.0",
+      range: "2.6.7",
+      tested: [],
+      note: "OpenCode 2.7.0 is untested with plaud; supported target 2.6.7, tested releases: none.",
+    })
   })
 
   it("reads each ready account's owner, and keeps it for the pages", async () => {
@@ -189,9 +205,8 @@ describe("signalFor", () => {
   })
 })
 
-describe("accounts_list and per-alias revoke", () => {
-  it("lists every configured alias with active state without mutating active credentials", async () => {
-    let activateCalls = 0
+describe("accounts_list", () => {
+  it("lists every configured alias with its server, labels and active state", async () => {
     const states: Record<string, "ready" | "needs_sign_in"> = {
       default: "ready",
       work: "ready",
@@ -217,11 +232,6 @@ describe("accounts_list and per-alias revoke", () => {
         active: states[alias] === "ready",
       }),
     }
-    const unusedActivate = async () => {
-      activateCalls += 1
-    }
-    void unusedActivate
-
     const listed = (await run(multiRuntime, "accounts_list", {}, "default")) as {
       accounts: Array<{ account: string; server: string; integrationID?: string; credentialID?: string; label?: string; owner?: string; active: boolean }>
       trust: string
@@ -229,7 +239,6 @@ describe("accounts_list and per-alias revoke", () => {
     const compiled = inlineOutputSchema(ACCOUNTS_SCHEMA)
     expect(compiled.problem).toBeUndefined()
     expect(compiled.check?.(listed).ok).toBe(true)
-    expect(activateCalls).toBe(0)
     expect(listed).toEqual({
       accounts: [
         { account: "default", server: "plaud", integrationID: "mcp_default", credentialID: "cred_default", label: "Plaud (default)", owner: "def@example.test", active: true },
@@ -239,7 +248,7 @@ describe("accounts_list and per-alias revoke", () => {
       trust: "untrusted",
     })
 
-    // Revoking work clears only work's owner and state.
+    // A signed-out alias loses only its own owner and active state.
     states["work"] = "needs_sign_in"
     ownerStore.delete("work")
     const afterRevoke = (await run(multiRuntime, "accounts_list", {}, "default")) as typeof listed

@@ -1,7 +1,7 @@
 # Quickstart
 
 This page takes you from a signed-in plugin to a file on disk. Both steps run in Code Mode, and an agent reaches the
-same methods as the tools `plaud_recent`, `plaud_plan_export` and `plaud_export`.
+same methods as tools such as `plaud_recent`, `plaud_plan_export` and `plaud_export`.
 
 ## Read the newest recordings
 
@@ -13,19 +13,20 @@ const page = await tools.plaud.recent()
 const first = page.data.items[0]
 ```
 
-`recent` reads the last 40 days of one account and answers titles only: no link, no content. A title that holds a
-secret is left out. Pass `{ limit: 20 }` for more, and `{ account: "work" }` when more than one alias is configured.
+`recent` reads the last 40 days of one account and answers ids and titles only: no link, no content. A title that holds
+a secret is left out. Pass `{ limit: 20 }` for more, and `{ account: "work" }` to each call when more than one alias is
+configured.
 
 ## Export one recording
 
 An export is two calls. `plan_export` names the exact file and writes nothing; `export` commits the plan.
 
 ```js
-// 1. Plan: the exact file the commit will write. Nothing is read from Plaud and nothing is written.
+// 1. Plan: the account and canonical file the commit will write. Nothing is read from Plaud and nothing is written.
 const plan = await tools.plaud.plan_export({ recordingId: first.id, kind: "transcript" })
-console.log(plan.output.path) // /home/you/Plaud/transcript/<recordingId>.transaction.md
+console.log(plan.output.account, plan.output.path) // default /home/you/Plaud/transcript/<recordingId>.transaction.md
 
-// 2. Commit the plan it answered. Writes one file and answers its path, size and SHA-256.
+// 2. Commit the plan it answered. It asks for confirmation first, then writes one file and answers its path, size and SHA-256.
 const written = await tools.plaud.export({ planId: plan.planId })
 console.log(written.output) // { path, bytes, sha256 }
 ```

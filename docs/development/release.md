@@ -1,14 +1,15 @@
 # Release
 
 Releases are tags, not npm packages. A consumer installs a tag, and `dist/` is committed, so the install needs no build
-step.
+step. `v0.0.0-beta` is a beta release for OpenCode 2.6.7. Releases use annotated tags `v<version>` matching
+`package.json`; malformed tags and mismatched versions are refused.
 
 ## Cutting a release
 
-1. Open one pull request, `chore(release): prepare vX.Y.Z`, with the version in `package.json` and `package-lock.json`,
-   the `CHANGELOG.md` section, and `npx plugin-kit docs` when the manifest changed.
+1. Open one pull request, `chore(release): prepare <version>`, with the version in `package.json` and
+   `package-lock.json`, the `CHANGELOG.md` section, and `npx plugin-kit docs` when the manifest changed.
 2. Merge it once `master`'s `ci` is green.
-3. The owner pushes the tag `vX.Y.Z` on that commit. An agent never pushes a tag on its own.
+3. Push an annotated tag `v<version>` on that green commit of `master` to start `release.yml`.
 
 ## What the tag does
 
@@ -21,7 +22,7 @@ that names another version, or one that is not on `master`, fails before anythin
 ## Installing a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#vX.Y.Z
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta
 ```
 
 The consumer pins the tag, and OpenCode keeps it on the version it installed. A `master` install is never a release.

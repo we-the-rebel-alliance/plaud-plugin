@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -17,7 +17,7 @@ import { network, WORKER_ROOT } from "./setup.js"
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-export const REPO = resolve(HERE, "../..")
+const REPO = resolve(HERE, "../..")
 export const PLUGIN_ID = "plaud"
 
 type Sdk = typeof import("@opencode/sdk")
@@ -30,22 +30,14 @@ type Host = OpenCodeClient & {
 type PluginEntry = Awaited<ReturnType<Host["plugin"]["list"]>>["data"][number]
 type ProbeContext = ReturnType<ReturnType<typeof createProbe>["context"]>
 type Tools = Awaited<ReturnType<ProbeContext["tool"]["list"]>>
-interface HostEvent {
-  readonly type: string
-  readonly data?: Record<string, unknown>
-}
 
 interface HostOptions {
   /** Plugin options. `url` defaults to the fake's signed-in endpoint and `exportRoots` to a fresh folder. */
   readonly options?: Record<string, unknown>
   /** Other opencode.json keys, such as `permissions`, `agents` and `mcp`; a function receives the fake's URLs. */
   readonly config?: Record<string, unknown> | ((fake: FakePlaud) => Record<string, unknown>)
-  /** What the host reports as `ctx.app.version`; the SDK's own version by default. */
-  readonly version?: string
   /** Extra test plugins beside the probe, such as a policy plugin. */
   readonly plugins?: readonly import("@opencode/plugin").Plugin.Plugin[]
-  /** Runs after the host folders exist, before the plugin starts; its result overrides plugin options. */
-  readonly prepare?: (paths: { readonly root: string; readonly work: string; readonly exportRoot: string }) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void
 }
 
 /** A tool call's outcome as the calling tool sees it. */
@@ -57,13 +49,13 @@ export interface Harness {
   readonly location: { readonly directory: string }
   /** The SDK release under test. */
   readonly sdkVersion: string
+  /** The local trusted loader package that wraps the built plugin for this host. */
+  readonly pluginPath: string
   readonly exportRoot: string
-  readonly events: HostEvent[]
   /** The plugin's entry in the host's plugin list once it stopped loading. */
   readonly plugin: PluginEntry
   /** Every tool the host has registered at the location, with its executor. */
   tools(): Promise<Tools>
-  probe(): ReturnType<ReturnType<typeof createProbe>["context"]>
   session(agent?: string): Promise<string>
   /** Runs a registered tool's host executor with a session context, as the host would. */
   call(sessionID: string, tool: string, input: unknown, agent?: string): Promise<Outcome>
@@ -78,6 +70,66 @@ export interface Harness {
   /** Resolves once `read` returns a value. */
   until<T>(what: string, read: () => Promise<T | undefined>, ms?: number): Promise<T>
   close(): Promise<void>
+}
+
+/**
+ * A trusted loader package around the built plugin. OpenCode calls `setup(context)` with one argument; the loader
+ * passes the contract's host registrar as the second argument, with a durable journal, host execution grants and
+ * authenticated RPC invocations, as a host with the contract execution provider does.
+ */
+function trustedLoader(root: string): string {
+  const dir = join(root, "trusted-loader")
+  mkdirSync(dir)
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ name: "plaud-host-trusted-loader", version: "0.0.0", private: true, type: "module", exports: { "./server": "./index.mjs" } }),
+  )
+  const entry = pathToFileURL(join(REPO, "dist", "index.js")).href
+  const contract = join(REPO, "node_modules", "@we-the-rebel-alliance", "plugin-contract", "dist")
+  const register = pathToFileURL(join(contract, "register.js")).href
+  const execution = pathToFileURL(join(contract, "execution.js")).href
+  writeFileSync(
+    join(dir, "index.mjs"),
+    `import definition from ${JSON.stringify(entry)}
+import { createHostRegistration } from ${JSON.stringify(register)}
+import { createHostExecution, openExecutionJournal } from ${JSON.stringify(execution)}
+
+export default {
+  id: definition.id,
+  async setup(context) {
+    const journal = openExecutionJournal({ path: new URL("./execution.sqlite", import.meta.url).pathname })
+    const principal = { actor: { kind: "agent", id: "build" }, onBehalfOf: { kind: "person", id: "acct_plaud_host_test" } }
+    const execution = createHostExecution({
+      journal,
+      authorize(request) {
+        return {
+          operationId: "op:plaud-host:" + request.method + ":" + (request.planId ?? request.account),
+          package: request.package,
+          principal,
+          credential: "credential:" + request.account,
+          policyVersion: "policy:plaud-host-test:1",
+          authority: { grantRev: 1, scope: "host-test" },
+          authorityExpiresAt: 4102444800000,
+          targets: { package: request.package, plugin: request.plugin, account: request.account, resource: request.action ?? "plugin" },
+        }
+      },
+    })
+    const hostRegistration = createHostRegistration({
+      execution,
+      authenticateInvocation(request) {
+        return { sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_host_rpc" }
+      },
+    })
+    const cleanup = await definition.setup(context, hostRegistration.register)
+    return async () => {
+      if (typeof cleanup === "function") await cleanup()
+      journal.close()
+    }
+  },
+}
+`,
+  )
+  return dir
 }
 
 /** The locked SDK, its version, and its folder. */
@@ -140,14 +192,14 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
   const exportRoot = join(root, "exports")
   mkdirSync(work)
   mkdirSync(join(root, "config"))
-  const prepared = (await input.prepare?.({ root, work, exportRoot })) ?? {}
 
   const fake = await startFakePlaud()
   const revoke = network.allow(fake.origin)
   const deniedBefore = network.denied.length
   const probe = createProbe()
+  const loader = trustedLoader(root)
   const config = {
-    plugins: [{ package: REPO, options: { url: fake.url, exportRoots: [exportRoot], ...input.options, ...prepared } }],
+    plugins: [{ package: loader, options: { url: fake.url, exportRoots: [exportRoot], ...input.options } }],
     experimental: { automations: true },
     // No model is used. An empty base URL stops the host probing local model servers on loopback ports.
     providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } },
@@ -158,7 +210,7 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
   try {
     opencode = (await createSdk(sdkRoot, {
       plugins: [probe.plugin, ...(input.plugins ?? [])],
-      app: { version: input.version ?? sdkVersion },
+      app: { version: sdkVersion },
       config: { content: JSON.stringify(config), directory: join(root, "config"), project: false, claude: false },
       database: { path: join(root, "opencode.db") },
       models: { fetch: false },
@@ -172,15 +224,6 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
     throw error
   }
 
-  const events: HostEvent[] = []
-  const stream = new AbortController()
-  const subscribed = (async () => {
-    try {
-      for await (const event of opencode.events.subscribe({ signal: stream.signal } as never)) events.push(event as unknown as HostEvent)
-    } catch {
-      // The stream ends when the host closes.
-    }
-  })()
   const location = { directory: work }
 
   const until = async <T>(what: string, read: () => Promise<T | undefined>, ms = 60_000): Promise<T> => {
@@ -225,11 +268,10 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
     fake,
     location,
     sdkVersion,
+    pluginPath: loader,
     exportRoot,
-    events,
     until,
     tools: () => probe.context(work).tool.list(),
-    probe: () => probe.context(work),
     session: async (agent = "build") => (await opencode.sessions.create({ agent, location })).id,
     call: async (sessionID, tool, value, agent = "build") => {
       const found = (await harness.tools()).find((item) => item.id === tool)
@@ -265,10 +307,8 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
       return `${outcome.error} `
     },
     close: async () => {
-      stream.abort()
       try {
         await opencode.close()
-        await subscribed
       } finally {
         await fake.close()
         revoke()
