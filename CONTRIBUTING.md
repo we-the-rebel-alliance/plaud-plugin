@@ -1,7 +1,7 @@
 # Contributing
 
 This repository is an OpenCode plugin on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract)
-`v0.0.0-beta.1`. The contract is
+`v0.0.0-beta.2`. The contract is
 [docs/reference/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md),
 the bar for every plugin repository is
 [docs/reference/plugin-standard.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md),
@@ -36,7 +36,7 @@ and committed, so CI re-runs the bundle and refuses a stale copy.
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1`. The
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.2`. The
 committed `package-lock.json` records the same URL, so a fresh `npm ci` needs no SSH key. Never copy a contract module
 into this repository.
 

@@ -1,7 +1,7 @@
 # Release
 
 Releases are tags, not npm packages. A consumer installs a tag, and `dist/` is committed, so the install needs no build
-step. `v0.0.0-beta` is a beta release for OpenCode 2.6.7. Releases use annotated tags `v<version>` matching
+step. `v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. Releases use annotated tags `v<version>` matching
 `package.json`; malformed tags and mismatched versions are refused.
 
 ## Cutting a release
@@ -22,7 +22,7 @@ that names another version, or one that is not on `master`, fails before anythin
 ## Installing a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.1
 ```
 
 The consumer pins the tag, and OpenCode keeps it on the version it installed. A `master` install is never a release.
