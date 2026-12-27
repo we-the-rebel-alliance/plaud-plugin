@@ -1,12 +1,20 @@
 /**
- * The plugin's one entry: `Plugin.define({ id, setup })`, the host gate, the accounts, and one `register` call.
+ * The plugin's one entry: `Plugin.define({ id, setup })`, the host gate, the accounts, quiet skill registration and
+ * one `register` call.
  *
- * `register` wires doors 1-3 from `handlers`, resolves accounts, generates the access rules and builds the bus.
- * This file never calls `ctx.tool`, `ctx.rpc` or `ctx.permission` itself; the provider reads Plaud through the host's
- * own MCP executors, and the one local write is the export.
+ * `register` wires doors 1-3 from `handlers`, resolves live accounts through `getAccounts`, generates the access rules
+ * and builds the bus. This file never calls `ctx.tool`, `ctx.rpc` or `ctx.permission` itself; the provider reads Plaud
+ * through the host's own MCP executors, and the one local write is the export.
  */
 import { Plugin } from "@opencode/plugin"
-import { accountsOf, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  accountsOf,
+  accountStatuses,
+  createQuietSurface,
+  hasConnectedAccount,
+  type AccountSignal,
+  type QuietSurface,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register, type HostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { registerPlaudAccounts, signalFor } from "./accounts.js"
 import type { Rule } from "./export/matcher.js"
@@ -31,20 +39,63 @@ export default Plugin.define({
 
     const ownerStore = owners()
     const revisionStore = aliasRevisions()
-    // Plaud's MCP server holds the credentials: one server per alias, named plaud or plaud-<alias>.
+    let skillSurface: QuietSurface | undefined
+
+    const connectedFrom = (servers: readonly { readonly name: string; readonly status?: { readonly status: string; readonly error?: string | undefined } | undefined }[]): boolean => {
+      const profiles = registered.profiles()
+      const signals: Record<string, AccountSignal> = {}
+      for (const profile of profiles) {
+        const entry = servers.find((candidate) => candidate.name === serverName(profile.alias))
+        // Quiet skills stay unregistered while a server is still pending or needs auth; only a live connection activates them.
+        signals[profile.alias] = entry?.status?.status === "connected" ? { state: "ready" } : { state: "needs_sign_in", reason: "Not connected yet." }
+      }
+      return hasConnectedAccount(accountStatuses(profiles, signals))
+    }
+
+    const refreshQuietSkills = async (
+      servers?: readonly { readonly name: string; readonly status?: { readonly status: string; readonly error?: string | undefined } | undefined }[],
+    ): Promise<void> => {
+      if (skillSurface === undefined) return
+      const listed = servers ?? (await context.mcp.list().catch(() => ({ data: [] }))).data
+      await skillSurface.setConnected(connectedFrom(listed))
+    }
+
+    // Plaud's MCP server holds the credentials: one server per static or dynamic alias, named plaud or plaud-<alias>.
     const registered = await registerPlaudAccounts(context, manifest, options, settings.url, {
       onRevoke: (alias) => {
         ownerStore.delete(alias)
         revisionStore.bump(alias)
       },
+      onStatusChange: (servers) => refreshQuietSkills(servers),
     })
 
+    const initialServers = (await context.mcp.list().catch(() => ({ data: [] }))).data
     const handlers = handlersFor({
       packageName,
       manifest,
       version,
       hostVersion: context.app.version,
       accounts: plan.value.accounts,
+      getAccounts: () => registered.profiles(),
+      dynamicAccounts: {
+        add: async (input) => {
+          const result = await registered.add(input)
+          if (result.ok) await refreshQuietSkills()
+          return result
+        },
+        remove: async (input) => {
+          const result = await registered.remove(input)
+          if (result.ok) {
+            ownerStore.delete(result.value.alias)
+            revisionStore.bump(result.value.alias)
+            await refreshQuietSkills()
+          }
+          return result
+        },
+      },
+      onStatusUpdate: async () => {
+        await refreshQuietSkills()
+      },
       accountProblems: registered.problems,
       async accountSignal(alias: string): Promise<AccountSignal> {
         const servers = (await context.mcp.list()).data
@@ -73,7 +124,7 @@ export default Plugin.define({
           ...(credentialID === undefined ? {} : { credentialID }),
           ...(label === undefined ? {} : { label }),
           ...(cachedOwner === undefined ? {} : { owner: cachedOwner.label }),
-          active: entry?.status.status === "connected",
+          active: entry?.status?.status === "connected",
         }
       },
       provider: createProvider(async () => (await context.tool.list()) as unknown as readonly ToolExecutor[]),
@@ -96,11 +147,28 @@ export default Plugin.define({
       revisions: revisionStore,
     })
 
-    const registration = await (hostRegister ?? register)(context, manifest, handlers, { telemetry: { version } })
-    const skillRegistration = await registerSkills(context, skills)
+    const registration = await (hostRegister ?? register)(context, manifest, handlers, {
+      telemetry: { version },
+      getAccounts: () => registered.profiles(),
+    })
+
+    try {
+      skillSurface = await createQuietSurface({
+        connected: connectedFrom(initialServers),
+        register: async () => {
+          const reg = await registerSkills(context, skills)
+          return () => reg.dispose()
+        },
+      })
+    } catch (error) {
+      await registered.dispose().catch(() => undefined)
+      await registration.dispose().catch(() => undefined)
+      throw error
+    }
+
     return async () => {
       await registered.dispose()
-      await skillRegistration.dispose()
+      await skillSurface?.dispose()
       await registration.dispose()
     }
   },

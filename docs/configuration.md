@@ -8,6 +8,7 @@ The options and their defaults, generated from `capabilities.options`.
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. Reads run at every level; the export asks for confirmation at all and ask-changes, and is refused at read-only. |
 | `accounts` | object | none | One profile per account alias. Each alias signs in to its own Plaud MCP server, named plaud for default and plaud-<alias> otherwise. |
 | `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on other OpenCode versions, and status reports them as untested. |
+| `oauth` | object | none |  |
 | `url` | string | `"https://mcp.plaud.ai/mcp"` | The Plaud MCP endpoint every account's server uses. Change it only to reach Plaud through a proxy you run; plain http is accepted only on localhost. |
 | `exportRoots` | array | `["~/Plaud"]` | The folders an export may write in, absolute or starting with ~/. The first holds the default destination. A destination outside every root is refused. |
 | `maxAudioBytes` | integer | `2147483648` | The largest audio file one export downloads, in bytes, up to 64 GiB. The default is 2 GiB. |

@@ -3,6 +3,7 @@ import { acceptAnswer } from "@we-the-rebel-alliance/plugin-contract/read"
 import { findSource } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { EventsListResult } from "@we-the-rebel-alliance/plugin-contract/events"
 import { describe, expect, it } from "vitest"
+import { subjectDigest } from "../src/handlers/account-binding.js"
 import { refusal, run, runtimeFor } from "./support/handlers.js"
 import { manifest } from "../src/manifest.js"
 
@@ -137,7 +138,58 @@ describe("events_list", () => {
     const beforeSecond = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.length
     await list(runtime, { source: "recordings", cursor: page.cursor }, "work")
     const secondTools = (runtime.provider as unknown as { calls: { tool: string }[] }).calls.slice(beforeSecond).map((call) => call.tool)
-    expect(secondTools).not.toContain("get_current_user")
+    expect(secondTools).toContain("get_current_user")
+  })
+
+  it("stores a SHA-256 digest of the owner id in the cursor with no raw id or label", async () => {
+    const runtime = await probed()
+    const page = await list(runtime, { source: "recordings", since: SINCE }, "work")
+    const raw = Buffer.from(page.cursor, "base64url").toString("utf8")
+    const state = JSON.parse(raw) as Record<string, unknown>
+    expect(state["o"]).toBe(subjectDigest("plaud:user-work"))
+    expect(state["l"]).toBeUndefined()
+    expect(raw).not.toContain("plaud:user-work")
+    expect(raw).not.toContain("user-work")
+    expect(raw).not.toContain("Ana")
+  })
+
+  it("refuses an old cursor with CURSOR_INVALID on a third-account swap even when runtime.owners holds the previous owner", async () => {
+    const runtime = await probed()
+    const first = await list(runtime, { source: "recordings", since: SINCE }, "work")
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-work", label: "Ana" })
+    const revisionBefore = runtime.revisions.get("work")
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    const called: string[] = []
+    provider.read = async (_account, tool) => {
+      called.push(tool)
+      if (tool === "get_current_user") return { data: { id: "user-third", nickname: "Third" } }
+      throw new Error("should not list recordings for a mismatched cursor owner")
+    }
+    const message = await refusal(run(runtime, "events_list", { source: "recordings", cursor: first.cursor }, "work"))
+    expect(message).toMatch(/^CURSOR_INVALID: .* Next step: /)
+    expect(message).not.toContain("plaud:user-work")
+    expect(called).toEqual(["get_current_user"])
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-third", label: "Third" })
+    expect(runtime.revisions.get("work")).toBe(revisionBefore + 1)
+  })
+
+  it("does not overwrite a concurrently changed owner during a cursor read", async () => {
+    const runtime = await probed()
+    const first = await list(runtime, { source: "recordings", since: SINCE }, "work")
+    const provider = runtime.provider as unknown as {
+      read(account: string, tool: string, args: Readonly<Record<string, unknown>>, call: unknown): Promise<unknown>
+    }
+    provider.read = async (_account, tool) => {
+      if (tool === "get_current_user") {
+        runtime.owners.set("work", { id: "plaud:user-new", label: "New" })
+        return { data: { id: "user-work", nickname: "Ana" } }
+      }
+      throw new Error("should not list recordings after a concurrent owner change")
+    }
+    expect(await refusal(run(runtime, "events_list", { source: "recordings", cursor: first.cursor }, "work"))).toMatch(/^UNAVAILABLE: the Plaud account "work" changed/)
+    expect(runtime.owners.get("work")).toEqual({ id: "plaud:user-new", label: "New" })
   })
 
   it("still refuses a cursor issued for another user after a restart", async () => {

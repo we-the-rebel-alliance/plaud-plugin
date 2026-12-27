@@ -14,7 +14,7 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
 describe("the package", () => {
   it("is the org's plugin package at 0.0.0-beta, with no runtime or peer dependency", () => {
     expect(packageName).toBe("@we-the-rebel-alliance/plaud-plugin")
-    expect(version).toBe("0.0.0-beta.3")
+    expect(version).toBe("0.0.0-beta.4")
     expect(pkg).not.toHaveProperty("dependencies")
     expect(pkg).not.toHaveProperty("peerDependencies")
     // The org publishes no package to npm (decision 0034): the Release is the publication.
@@ -28,7 +28,7 @@ describe("the package", () => {
   })
 
   it("pins the contract and OpenCode 2.6.7 as dev dependencies", () => {
-    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3")
+    expect(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]).toBe("git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4")
     for (const name of ["@opencode/plugin", "@opencode/sdk", "@opencode/client", "@opencode/core"]) expect(pkg.devDependencies[name]).toBe("2.6.7")
   })
 
@@ -46,7 +46,7 @@ describe("the package", () => {
 describe("the methods table", () => {
   it("matches the handler table exactly, with no handler for a pass-through MCP tool", () => {
     const entries = methodEntries(manifest, handlersFor(runtimeFor()))
-    expect(entries.map((entry) => entry.name).sort()).toEqual(["accounts_list", "events_list", "export", "plan_export", "probe", "recent", "status"])
+    expect(entries.map((entry) => entry.name).sort()).toEqual(["accounts_add", "accounts_list", "accounts_remove", "events_list", "export", "plan_export", "probe", "recent", "status"])
     for (const name of Object.keys(manifest.methods).filter((method) => method.startsWith("mcp:"))) {
       expect(handlersFor(runtimeFor())).not.toHaveProperty(name)
     }
@@ -66,14 +66,14 @@ describe("the methods table", () => {
     }
   })
 
-  it("takes an account on every method that reads one, and none on status and accounts_list", () => {
+  it("takes an account on every method that reads one, and none on status and account-management methods", () => {
+    const accountFree = new Set(["status", "accounts_list", "accounts_add", "accounts_remove"])
     for (const [method, item] of Object.entries(manifest.methods)) {
       expect(item.accounts, `${method} declares accounts explicitly`).toBeDefined()
-      if (method === "status" || method === "accounts_list" || method.startsWith("mcp:")) continue
+      if (accountFree.has(method) || method.startsWith("mcp:")) continue
       expect(methodAccounts(item), method).toBe("optional")
     }
-    expect(methodAccounts(manifest.methods["status"]!)).toBe("none")
-    expect(methodAccounts(manifest.methods["accounts_list"]!)).toBe("none")
+    for (const method of accountFree) expect(methodAccounts(manifest.methods[method]!), method).toBe("none")
   })
 
   it("plans the export through a read and commits it through a confirmation-sensitive non-read", () => {
@@ -97,12 +97,19 @@ describe("the methods table", () => {
         events: [{ kind: "meeting", input: { recordingId: "ids.recordingId", account: "account" } }],
       },
     })
-    for (const method of Object.values(manifest.methods)) expect(["send", "share", "delete", "admin"]).not.toContain(method.class)
+    for (const [name, method] of Object.entries(manifest.methods)) {
+      if (name === "accounts_add" || name === "accounts_remove") continue
+      expect(["send", "share", "delete", "admin"]).not.toContain(method.class)
+    }
   })
 
-  it("declares an action for every write-capable method, and titles every input property", () => {
+  it("declares an action for every provider write-capable method, asks on local dynamic-account admin methods, and titles every input property", () => {
+    const localAccountAdmin = new Set(["accounts_add", "accounts_remove"])
+    for (const method of localAccountAdmin) {
+      expect(manifest.methods[method]).toMatchObject({ class: "admin", accounts: "none", effect: "ask" })
+    }
     const writes = Object.entries(manifest.methods)
-      .filter(([, method]) => method.class !== "read")
+      .filter(([name, method]) => method.class !== "read" && !localAccountAdmin.has(name))
       .map(([method]) => method)
       .sort()
     expect(manifest.actions.map((action) => action.commit).sort()).toEqual(writes)
@@ -296,6 +303,29 @@ describe("the sources", () => {
     const refused = resolveReadPolicyParams(recordings.value, whole, { limit: 8 }, context, [])
     expect(refused.ok).toBe(false)
     if (!refused.ok) expect(refused.failure.code).toBe("SCHEMA_VIOLATION")
+  })
+
+  it("declares options.oauth using OAUTH_CLIENT_OPTIONS_SCHEMA without client secrets or ports", () => {
+    const properties = (manifest.options as { readonly properties?: Record<string, unknown> }).properties ?? {}
+    expect(properties["oauth"]).toEqual({
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        clientId: {
+          type: "string",
+          minLength: 1,
+          format: "uri",
+          description: "HTTPS Client ID Metadata Document URL (<app>/oauth/client.json). Omit for dynamic registration.",
+        },
+        redirectUri: {
+          type: "string",
+          minLength: 1,
+          format: "uri",
+          description: "HTTPS redirect URI (<app>/connected) with no explicit port.",
+        },
+      },
+      required: ["redirectUri"],
+    })
   })
 
   it("refuses a recent param without a truthful binding, or with one that widens scope or misuses trusted", () => {

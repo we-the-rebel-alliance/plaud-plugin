@@ -75,7 +75,7 @@ describe("activation and registration", () => {
     expect(data.filter((agent) => agent.id.startsWith("plaud"))).toEqual([])
   })
 
-  it("registers its seven methods as tools next to the server's own tools", async () => {
+  it("registers its nine methods as tools next to the server's own tools", async () => {
     const ids = (await host.tools()).map((tool) => tool.id).filter((id) => id.startsWith("plaud"))
     expect(ids.sort()).toEqual(
       [
@@ -89,7 +89,9 @@ describe("activation and registration", () => {
         "plaud-work_get_note",
         "plaud-work_get_transcript",
         "plaud-work_list_files",
+        "plaud_accounts_add",
         "plaud_accounts_list",
+        "plaud_accounts_remove",
         "plaud_events_list",
         "plaud_export",
         "plaud_plan_export",
@@ -120,7 +122,7 @@ describe("doors", () => {
     expect(read.map((call) => call.arguments)).toEqual([{}, {}])
     expect(status).toMatchObject({
       name: "plaud",
-      version: "0.0.0-beta.3",
+      version: "0.0.0-beta.4",
       host: { version: host.sdkVersion, range: "2.6.7", tested: [] },
       state: "ready",
       accounts: [
@@ -135,6 +137,7 @@ describe("doors", () => {
     const sessionID = await host.session()
     expect(await host.call(sessionID, "plaud_recent", {}, "build")).toMatchObject({ ok: false, error: expect.stringContaining("ACCOUNT_REQUIRED") })
     expect(await host.call(sessionID, "plaud_recent", { account: "nobodyhere" }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("ACCOUNT_UNKNOWN") })
+    expect(await host.call(sessionID, "plaud_plan_export", { recordingId: "rec-1", kind: "note" }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("ACCOUNT_REQUIRED") })
   })
 
   it("refuses another account's cursor", async () => {

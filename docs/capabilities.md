@@ -9,6 +9,8 @@ Every method, source, action and bus event the manifest declares.
 |---|---|---|---|
 | `status` | read | none | none |
 | `accounts_list` | read | none | none |
+| `accounts_add` | admin | none | none |
+| `accounts_remove` | admin | none | none |
 | `probe` | read | optional | `get_current_user` |
 | `events_list` | read | optional | `get_current_user`, `list_files` |
 | `recent` | read | optional | `list_files` |

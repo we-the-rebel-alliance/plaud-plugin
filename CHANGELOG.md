@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.0-beta.4 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.4, commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`.
+- **Cursor owner binding:** hashes the verified owner identifier inside each `events_list` cursor and re-verifies the
+  active owner on cursor reads, refusing a changed owner with `CURSOR_INVALID`.
+- **OAuth options:** accepts `options.oauth` with `redirectUri` and optional `clientId`, validates against client
+  secrets and explicit ports, and forwards only `redirect_uri` for dynamic client registration.
+- **Quiet skills surface:** registers Plaud skills once at least one account is connected and disposes them when no
+  account remains ready.
+- **Dynamic accounts:** adds `accounts_add` and `accounts_remove` as `admin` methods with `accounts: "none"` and
+  `effect: "ask"` using the contract's schemas and dynamic accounts manager, returning unwrapped outputs without
+  `undefined` fields. `accounts_list` and revoke tracking read the live account list without restart.
+- **Conformance fixture:** records `ownerSwap` and `isolation` checks alongside the two-account fixture answers.
+
 ## 0.0.0-beta.3 (2026-12-27)
 
 - **Owner recovery on read:** `events_list` reads `get_current_user` when no owner is cached for the account, keeps it

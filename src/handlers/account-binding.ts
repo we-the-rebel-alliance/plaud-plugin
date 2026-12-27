@@ -20,8 +20,8 @@ export interface AccountBinding {
   readonly revision: number
 }
 
-/** A digest of the exact provider subject id, so plan data never carries the provider id. */
-function subjectDigest(ownerId: string): string {
+/** A digest of the exact provider subject id, so plan and cursor data never carry the provider id. */
+export function subjectDigest(ownerId: string): string {
   return createHash("sha256").update(ownerId, "utf8").digest("hex")
 }
 

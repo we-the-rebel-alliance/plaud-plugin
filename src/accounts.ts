@@ -1,31 +1,47 @@
 /**
- * The account wiring for the `mcp` mechanism, through the contract's `accounts` module, plus per-alias disconnect/revoke
- * cleanup.
+ * The account wiring for the `mcp` mechanism, through the contract's `accounts` module: dynamic runtime accounts
+ * (Way B), `options.oauth` forwarding (no client secret, no fixed port), and per-alias disconnect/revoke cleanup.
  *
  * Plaud's hosted MCP server holds the credentials, and OpenCode keys the OAuth per server. One server per alias, named
  * `plaud` for `default` and `plaud-<alias>` otherwise, all on the one endpoint in `src/provider/`.
  */
-import { accountName, accountsOf, registerAccounts, type AccountSignal, type AccountsRegistration } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  accountName,
+  createDynamicAccountsManager,
+  oauthClientOptions,
+  openCodeOAuthConfig,
+  type AccountProfile,
+  type AccountSignal,
+  type AccountStorage,
+  type AccountsRegistration,
+  type DynamicAccountsManager,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { serverName } from "./provider/client.js"
 
 /** One server in OpenCode's own MCP list, as `ctx.mcp.list()` answers it. */
 interface McpServerInfo {
   readonly name: string
-  readonly status: { readonly status: string; readonly error?: string | undefined }
+  readonly status?: { readonly status: string; readonly error?: string | undefined } | undefined
   readonly integrationID?: string | undefined
 }
 
-/** The context part registration needs: the two transforms, plus optional event/mcp/integration listeners for revoke cleanup. */
+/**
+ * The context part registration needs: the two transforms, storage for dynamic accounts, optional reload hooks, and
+ * optional event/mcp/integration listeners for revoke cleanup and quiet-surface updates.
+ */
 export interface AccountsContext {
+  readonly storage: AccountStorage
   readonly integration: {
     readonly transform: (callback: (editor: unknown) => void) => Promise<unknown>
+    readonly reload?: (() => Promise<unknown>) | undefined
     readonly connection?: {
       readonly active: (integrationID: string) => Promise<{ readonly type: string; readonly id?: string; readonly label?: string } | undefined>
     }
   }
   readonly mcp: {
     readonly transform: (callback: (editor: unknown) => void) => Promise<unknown>
+    readonly reload?: (() => Promise<unknown>) | undefined
     readonly list?: () => Promise<{ readonly data: readonly McpServerInfo[] }>
   }
   readonly event?: {
@@ -36,18 +52,23 @@ export interface AccountsContext {
   } | undefined
 }
 
-/** Account registration result with watcher disposal. */
-export interface PlaudAccountsRegistration extends AccountsRegistration {
+/** Account registration result with live dynamic-account controls and watcher disposal. */
+export interface PlaudAccountsRegistration extends AccountsRegistration, DynamicAccountsManager {
   dispose(): Promise<void>
 }
 
 interface RegisterHooks {
   readonly onRevoke?: (alias: string) => void | Promise<void>
+  readonly onStatusChange?: (servers: readonly McpServerInfo[]) => void | Promise<void>
 }
 
 const WATCHED_EVENTS = ["integration.updated", "mcp.status.changed", "credential.updated", "credential.switched"] as const
 
-/** Register one Plaud MCP server per alias, wire per-alias revoke cleanup, and return what was registered. */
+/**
+ * Register one Plaud MCP server per static and dynamic alias, forward only `redirect_uri` from validated
+ * `options.oauth` (Plaud uses dynamic client registration), wire per-alias revoke cleanup, and return the live
+ * manager and watcher disposer.
+ */
 export async function registerPlaudAccounts(
   context: AccountsContext,
   manifest: Manifest,
@@ -55,23 +76,36 @@ export async function registerPlaudAccounts(
   url: string,
   hooks: RegisterHooks = {},
 ): Promise<PlaudAccountsRegistration> {
-  const registration = await registerAccounts(context, {
+  const oauthChecked = oauthClientOptions(options)
+  if (!oauthChecked.ok) {
+    throw new Error(`OPTIONS_INVALID: ${oauthChecked.problems.join("; ")}. Next step: fix options.oauth in this plugin's options.`)
+  }
+  const oauth =
+    oauthChecked.value === undefined ? {} : openCodeOAuthConfig({ redirectUri: oauthChecked.value.redirectUri })
+
+  const manager = createDynamicAccountsManager(context, {
     manifest,
     options,
-    server: () => ({ type: "remote", url }),
+    server: (_account, _name) => ({ type: "remote", url, oauth }),
   })
+  const registration = await manager.sync()
 
-  const plan = accountsOf(manifest, options)
-  const aliases = plan.ok ? plan.value.accounts.map((account) => account.alias) : []
   const lastState = new Map<string, { readonly connected: boolean; readonly credentialID?: string }>()
-  const serverToAlias = new Map<string, string>(aliases.map((alias) => [accountName(manifest.plugin.name, alias), alias]))
+  const currentAliases = () => manager.profiles().map((account) => account.alias)
+  const currentServerToAlias = () => new Map<string, string>(currentAliases().map((alias) => [accountName(manifest.plugin.name, alias), alias]))
 
-  const checkAlias = async (alias: string): Promise<void> => {
-    if (context.mcp.list === undefined) return
+  const pruneLastState = (aliases: readonly string[]): void => {
+    const active = new Set(aliases)
+    for (const alias of lastState.keys()) {
+      if (!active.has(alias)) lastState.delete(alias)
+    }
+  }
+
+  const checkAlias = async (alias: string, servers: readonly McpServerInfo[]): Promise<void> => {
     const name = serverName(alias)
-    const entry = (await context.mcp.list().catch(() => undefined))?.data.find((item) => item.name === name)
+    const entry = servers.find((item) => item.name === name)
     if (entry === undefined) return
-    const connected = entry.status.status === "connected"
+    const connected = entry.status?.status === "connected"
     let credentialID: string | undefined
     if (entry.integrationID !== undefined && context.integration.connection !== undefined) {
       const active = await context.integration.connection.active(entry.integrationID).catch(() => undefined)
@@ -82,7 +116,7 @@ export async function registerPlaudAccounts(
     const previous = lastState.get(alias)
     lastState.set(alias, { connected, ...(credentialID === undefined ? {} : { credentialID }) })
     if (previous === undefined) return
-    const disconnected = previous.connected && (entry.status.status === "needs_auth" || !connected)
+    const disconnected = previous.connected && (entry.status?.status === "needs_auth" || !connected)
     const credentialDropped = previous.credentialID !== undefined && credentialID === undefined
     const credentialReplaced = previous.credentialID !== undefined && credentialID !== undefined && previous.credentialID !== credentialID
     if (disconnected || credentialDropped || credentialReplaced) {
@@ -90,28 +124,40 @@ export async function registerPlaudAccounts(
     }
   }
 
+  const checkAll = async (targetServer?: string): Promise<void> => {
+    if (context.mcp.list === undefined) return
+    const listed = await context.mcp.list().catch(() => undefined)
+    if (listed === undefined) return
+    const servers = listed.data
+    const aliases = currentAliases()
+    pruneLastState(aliases)
+    if (targetServer !== undefined) {
+      const alias = currentServerToAlias().get(targetServer)
+      if (alias !== undefined) await checkAlias(alias, servers).catch(() => undefined)
+    } else {
+      for (const alias of aliases) {
+        if (stopped.signal.aborted) break
+        await checkAlias(alias, servers).catch(() => undefined)
+      }
+    }
+    await hooks.onStatusChange?.(servers)
+  }
+
   const stopped = new AbortController()
   let watchTask: Promise<void> | undefined
   const subscribe = context.event?.subscribe
-  if (subscribe !== undefined && context.mcp.list !== undefined && aliases.length > 0) {
+  if (subscribe !== undefined && context.mcp.list !== undefined) {
     watchTask = (async () => {
       try {
-        for (const alias of aliases) {
-          if (stopped.signal.aborted) break
-          await checkAlias(alias).catch(() => undefined)
-        }
+        await checkAll().catch(() => undefined)
         for await (const event of subscribe({ types: [...WATCHED_EVENTS], signal: stopped.signal })) {
           if (stopped.signal.aborted) break
           const fired = event as { readonly type?: string; readonly data?: { readonly server?: string } }
           if (fired.type === "mcp.status.changed" && fired.data?.server !== undefined) {
-            const alias = serverToAlias.get(fired.data.server)
-            if (alias !== undefined) await checkAlias(alias).catch(() => undefined)
+            await checkAll(fired.data.server).catch(() => undefined)
             continue
           }
-          for (const alias of aliases) {
-            if (stopped.signal.aborted) break
-            await checkAlias(alias).catch(() => undefined)
-          }
+          await checkAll().catch(() => undefined)
         }
       } catch {
         // Subscription errors never break plugin lifecycle.
@@ -121,6 +167,15 @@ export async function registerPlaudAccounts(
 
   return {
     ...registration,
+    add: (input) => manager.add(input),
+    remove: (input) =>
+      manager.remove(input).then((result) => {
+        if (result.ok) lastState.delete(result.value.alias)
+        return result
+      }),
+    list: () => manager.list(),
+    profiles: (): readonly AccountProfile[] => manager.profiles(),
+    sync: () => manager.sync(),
     async dispose() {
       stopped.abort()
       await watchTask?.catch(() => undefined)
@@ -136,6 +191,7 @@ export async function registerPlaudAccounts(
 export function signalFor(alias: string, servers: readonly McpServerInfo[]): AccountSignal {
   const server = servers.find((entry) => entry.name === serverName(alias))
   if (server === undefined) return { state: "needs_sign_in", reason: "OpenCode has not listed this account's server yet." }
+  if (server.status === undefined) return { state: "needs_sign_in", reason: "OpenCode has not reported this account's server state yet." }
   switch (server.status.status) {
     case "connected":
       return { state: "ready" }

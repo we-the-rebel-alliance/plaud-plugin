@@ -24,7 +24,20 @@
         "other": "personal",
         "code": "CURSOR_INVALID"
       }
-    ]
+    ],
+    "ownerSwap": {
+      "method": "events_list",
+      "account": "work",
+      "previousOwner": "plaud:user-work",
+      "nextOwner": "plaud:user-swap",
+      "code": "CURSOR_INVALID"
+    },
+    "isolation": {
+      "method": "events_list",
+      "first": "work",
+      "second": "personal",
+      "isolated": true
+    }
   },
   "sources": {
     "plaud.recordings": {
@@ -113,7 +126,7 @@
                 "hash": "sha256:6774a50a9d4347da22eb396361575d1132d7e2235c13bf15d87c28bc6e0607cb"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAiLCJnIjowfQ",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoiODlmNDNlZTY3ZWQ5MWRkOTk0ZTVkNTY4MTJlN2UzYTViZGFmNzljYzA1MjUyNGZhNTYwYjE2YTMyZTk2NzgxNiIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAiLCJnIjowfQ",
             "more": false,
             "trust": "untrusted",
             "refused": [
@@ -160,7 +173,7 @@
                 "hash": "sha256:bbed114aaaa6941553ad8df22f5888525cacf43d9b1b31ffcb4c015aeab24a8e"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiJkMTk0NjYwYzJmYjZmODNmIiwiYSI6InBlcnNvbmFsIiwibyI6InBsYXVkOnVzZXItcGVyc29uYWwiLCJsIjoiU2FtIiwidCI6MTc5MzkwMTYwMDAwMCwiaSI6InAtMSIsImYiOjE3OTM0OTEyMDAwMDAsImMiOjE3OTM0OTEyMDAwMDAsIm4iOjE3OTUxMzI4MDAwMDAsImsiOiJIZTV1IiwiZyI6MH0",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiJkMTk0NjYwYzJmYjZmODNmIiwiYSI6InBlcnNvbmFsIiwibyI6IjZhNzI5YjkwNjNlOWIyNDdlNWFiZDA3ZDdhODE1YzNhY2Q4YWM2MTlmNmY3MGVkMWU5NmYyYjQ0MjIyMjYxZWYiLCJ0IjoxNzkzOTAxNjAwMDAwLCJpIjoicC0xIiwiZiI6MTc5MzQ5MTIwMDAwMCwiYyI6MTc5MzQ5MTIwMDAwMCwibiI6MTc5NTEzMjgwMDAwMCwiayI6IkhlNXUiLCJnIjowfQ",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/plaud-plugin",
@@ -182,7 +195,7 @@
               "label": "Ana"
             },
             "events": [],
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTUxMzI4MDAwMDAsImkiOiIiLCJmIjoxNzk1MTMyODAwMDAwLCJjIjoxNzk1MTMyODAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiIiwiZyI6MH0",
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoiODlmNDNlZTY3ZWQ5MWRkOTk0ZTVkNTY4MTJlN2UzYTViZGFmNzljYzA1MjUyNGZhNTYwYjE2YTMyZTk2NzgxNiIsInQiOjE3OTUxMzI4MDAwMDAsImkiOiIiLCJmIjoxNzk1MTMyODAwMDAwLCJjIjoxNzk1MTMyODAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiIiwiZyI6MH0",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/plaud-plugin",
@@ -193,7 +206,7 @@
           "input": {
             "source": "recordings",
             "account": "personal",
-            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoicGxhdWQ6dXNlci13b3JrIiwibCI6IkFuYSIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAiLCJnIjowfQ"
+            "cursor": "eyJ2IjoyLCJzIjoicmVjb3JkaW5ncyIsImIiOiI2NmY0NWY0NjI1NjgxNTE0IiwiYSI6IndvcmsiLCJvIjoiODlmNDNlZTY3ZWQ5MWRkOTk0ZTVkNTY4MTJlN2UzYTViZGFmNzljYzA1MjUyNGZhNTYwYjE2YTMyZTk2NzgxNiIsInQiOjE3OTQzODA0MDAwMDAsImkiOiJ3LTUiLCJmIjoxNzkzNDkxMjAwMDAwLCJjIjoxNzkzNDkxMjAwMDAwLCJuIjoxNzk1MTMyODAwMDAwLCJrIjoiQUdXcjFPcUQ2NC1RZ3B4VjhVZnAiLCJnIjowfQ"
           },
           "expect": "CURSOR_INVALID",
           "refuses": "CURSOR_INVALID: the cursor was not issued by events_list for the recordings of the Plaud account \"personal\". Next step: Start again: call events_list for \"personal\" with since, without a cursor."
@@ -274,7 +287,7 @@
     "emitted": [],
     "status": {
       "name": "plaud",
-      "version": "0.0.0-beta.3",
+      "version": "0.0.0-beta.4",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
