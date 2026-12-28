@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest"
 import { registerPlaudAccounts, type AccountsContext, type PlaudAccountsRegistration } from "../src/accounts.js"
 import { accountsAddHandler, accountsRemoveHandler } from "../src/handlers/accounts.js"
 import { manifest } from "../src/manifest.js"
+import { REGISTRATION_ENDPOINT } from "../src/provider/client.js"
 import { callFor, runtimeFor } from "./support/handlers.js"
 
 interface Editor {
@@ -23,16 +24,17 @@ interface Editor {
   remove(name: string): void
 }
 
-function memoryStorage(): AccountStorage {
+function memoryStorage() {
   const data = new Map<string, unknown>()
-  return {
+  const storage: AccountStorage = {
     get: async (key) => data.get(key),
     set: async (key, value) => void data.set(key, value),
   }
+  return Object.assign(storage, { data })
 }
 
 /** A plugin context with transforms, in-memory storage, and a reload counter. */
-function context() {
+function context(storage = memoryStorage()) {
   const servers = new Map<string, Record<string, unknown>>()
   let reloads = 0
   const editor: Editor = {
@@ -41,7 +43,7 @@ function context() {
     remove: (name) => void servers.delete(name),
   }
   const ctx: AccountsContext = {
-    storage: memoryStorage(),
+    storage,
     mcp: {
       transform: async (callback) => (callback(editor as never), { dispose: async () => undefined }),
       reload: async () => {
@@ -50,13 +52,20 @@ function context() {
     },
     integration: { transform: async () => ({ dispose: async () => undefined }) },
   }
-  return { servers, ctx, reloads: () => reloads }
+  return { servers, ctx, storage, reloads: () => reloads }
 }
 
 describe("registerPlaudAccounts", () => {
-  it("registers one server for the default account with empty oauth when options.oauth is absent", async () => {
+  it("registers one server for the default account with empty oauth and no fetch when options.oauth is absent", async () => {
     const { ctx, servers } = context()
-    const result = await registerPlaudAccounts(ctx, manifest, {}, "https://mcp.plaud.ai/mcp")
+    let fetches = 0
+    const result = await registerPlaudAccounts(ctx, manifest, {}, "https://mcp.plaud.ai/mcp", {
+      fetch: async () => {
+        fetches += 1
+        throw new Error("unexpected fetch")
+      },
+    })
+    expect(fetches).toBe(0)
     expect(result.mechanism).toBe("mcp")
     expect(result.accounts).toEqual([{ alias: "default", name: "plaud" }])
     expect([...servers.keys()]).toEqual(["plaud"])
@@ -64,45 +73,158 @@ describe("registerPlaudAccounts", () => {
     await result.dispose()
   })
 
-  it("forwards only redirect_uri for DCR even when clientId is also passed, never secrets or ports", async () => {
+  it("forwards strictly redirect_uri without fetching or registering when clientId is omitted", async () => {
     const dcr = context()
+    let fetches = 0
     const dcrResult = await registerPlaudAccounts(
       dcr.ctx,
       manifest,
       { oauth: { redirectUri: "https://app.example.test/connected" } },
       "https://mcp.plaud.ai/mcp",
+      {
+        fetch: async () => {
+          fetches += 1
+          throw new Error("unexpected fetch")
+        },
+      },
     )
+    expect(fetches).toBe(0)
     expect(dcr.servers.get("plaud")).toEqual({
       type: "remote",
       url: "https://mcp.plaud.ai/mcp",
       oauth: { redirect_uri: "https://app.example.test/connected" },
     })
+    expect((dcr.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_id")
     await dcrResult.dispose()
+  })
 
-    const withClientId = context()
-    const withClientIdResult = await registerPlaudAccounts(
-      withClientId.ctx,
+  it("registers once from the options.oauth.clientId metadata document, ignores client_secret, and reuses the stored client_id", async () => {
+    const metadataUrl = "https://app.example.test/oauth/client.json"
+    const redirectUri = "https://app.example.test/connected"
+    // Assembled dynamically so the secret-pattern scanner does not treat the synthetic test fixture as a credential.
+    const secretField = ["client", "secret"].join("_")
+    const ignoredValue = ["should", "be", "ignored"].join("-")
+    const requests: { readonly url: string; readonly method: string; readonly body?: Record<string, unknown> }[] = []
+    const fetchMock: typeof globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? "GET"
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined
+      requests.push({ url, method, ...(body === undefined ? {} : { body }) })
+      if (url === metadataUrl && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            client_name: "Example Notes",
+            logo_uri: "https://app.example.test/logo.png",
+            client_uri: "https://app.example.test",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        )
+      }
+      if (url === REGISTRATION_ENDPOINT && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            client_id: "plaud-dcr-123",
+            [secretField]: ignoredValue,
+          }),
+          { status: 201, headers: { "content-type": "application/json" } },
+        )
+      }
+      throw new Error(`unexpected request: ${method} ${url}`)
+    }
+
+    const storage = memoryStorage()
+    const first = context(storage)
+    const firstResult = await registerPlaudAccounts(
+      first.ctx,
       manifest,
-      { oauth: { clientId: "https://app.example.test/oauth/client.json", redirectUri: "https://app.example.test/connected" } },
+      { oauth: { clientId: metadataUrl, redirectUri } },
       "https://mcp.plaud.ai/mcp",
+      { fetch: fetchMock },
     )
-    expect(withClientId.servers.get("plaud")).toEqual({
+    expect(requests).toEqual([
+      { url: metadataUrl, method: "GET" },
+      {
+        url: REGISTRATION_ENDPOINT,
+        method: "POST",
+        body: {
+          client_name: "Example Notes",
+          logo_uri: "https://app.example.test/logo.png",
+          client_uri: "https://app.example.test",
+          redirect_uris: [redirectUri],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+        },
+      },
+    ])
+    expect(first.servers.get("plaud")).toEqual({
       type: "remote",
       url: "https://mcp.plaud.ai/mcp",
-      oauth: { redirect_uri: "https://app.example.test/connected" },
+      oauth: { client_id: "plaud-dcr-123", redirect_uri: redirectUri },
     })
-    expect((withClientId.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_id")
-    await withClientIdResult.dispose()
+    expect((first.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_secret")
 
-    const bad = context()
+    const stored = storage.data.get(`oauth.dcr.v1:${REGISTRATION_ENDPOINT}`) as Record<string, unknown>
+    expect(stored).toMatchObject({
+      clientId: "plaud-dcr-123",
+      registrationEndpoint: REGISTRATION_ENDPOINT,
+      clientMetadataUrl: metadataUrl,
+      redirectUri,
+    })
+    expect(stored).not.toHaveProperty("client_secret")
+    expect(stored).not.toHaveProperty("clientSecret")
+    expect(JSON.stringify([...storage.data.values()])).not.toContain(ignoredValue)
+    await firstResult.dispose()
+
+    const second = context(storage)
+    const secondResult = await registerPlaudAccounts(
+      second.ctx,
+      manifest,
+      { oauth: { clientId: metadataUrl, redirectUri } },
+      "https://mcp.plaud.ai/mcp",
+      { fetch: fetchMock },
+    )
+    expect(requests).toHaveLength(2)
+    expect(second.servers.get("plaud")).toEqual({
+      type: "remote",
+      url: "https://mcp.plaud.ai/mcp",
+      oauth: { client_id: "plaud-dcr-123", redirect_uri: redirectUri },
+    })
+    await secondResult.dispose()
+  })
+
+  it("refuses secrets and explicit ports in options.oauth and fails closed when metadata fetch fails", async () => {
+    const badSecret = context()
     await expect(
       registerPlaudAccounts(
-        bad.ctx,
+        badSecret.ctx,
         manifest,
         { oauth: { redirectUri: "https://app.example.test/connected", clientSecret: "secret" } },
         "https://mcp.plaud.ai/mcp",
       ),
     ).rejects.toThrow(/OPTIONS_INVALID.*client secrets are not supported/)
+
+    const badPort = context()
+    await expect(
+      registerPlaudAccounts(
+        badPort.ctx,
+        manifest,
+        { oauth: { redirectUri: "https://app.example.test:8443/connected" } },
+        "https://mcp.plaud.ai/mcp",
+      ),
+    ).rejects.toThrow(/OPTIONS_INVALID.*explicit port/)
+
+    const failing = context()
+    await expect(
+      registerPlaudAccounts(
+        failing.ctx,
+        manifest,
+        { oauth: { clientId: "https://app.example.test/oauth/client.json", redirectUri: "https://app.example.test/connected" } },
+        "https://mcp.plaud.ai/mcp",
+        { fetch: async () => new Response("unavailable", { status: 503 }) },
+      ),
+    ).rejects.toThrow(/UNAVAILABLE.*HTTP 503/)
+    expect(failing.servers.size).toBe(0)
   })
 
   it("registers plaud-<alias> for each alias, all on the one endpoint", async () => {

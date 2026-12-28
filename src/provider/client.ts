@@ -11,6 +11,9 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 /** Plaud's hosted MCP endpoint, the one its accounts share; `options.url` replaces it. */
 export const MCP_URL = "https://mcp.plaud.ai/mcp"
 
+/** Plaud's RFC 7591 OAuth dynamic client registration endpoint. */
+export const REGISTRATION_ENDPOINT = "https://mcp.plaud.ai/register"
+
 /** The plugin's name, which derives every account's server name. */
 const PLUGIN = "plaud"
 

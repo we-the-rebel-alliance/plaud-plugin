@@ -6,10 +6,10 @@ runtime dependency, and the built entry is committed, so the install needs no bu
 ## Add the plugin
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.6
 ```
 
-`v0.0.0-beta.5` is a beta release for OpenCode 2.6.7. Later releases use `v<version>` matching `package.json`.
+`v0.0.0-beta.6` is a beta release for OpenCode 2.6.7. Later releases use `v<version>` matching `package.json`.
 
 ## Sign in
 
@@ -29,7 +29,7 @@ One alias per Plaud account, each signed in on its own:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.5",
+      "package": "github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.6",
       "options": {
         "accounts": {
           "default": {},
