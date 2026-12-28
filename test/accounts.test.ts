@@ -69,7 +69,7 @@ describe("registerPlaudAccounts", () => {
     expect(result.mechanism).toBe("mcp")
     expect(result.accounts).toEqual([{ alias: "default", name: "plaud" }])
     expect([...servers.keys()]).toEqual(["plaud"])
-    expect(servers.get("plaud")).toEqual({ type: "remote", url: "https://mcp.plaud.ai/mcp", oauth: {} })
+    expect(servers.get("plaud")).toEqual({ type: "remote", url: "https://mcp.plaud.ai/mcp", oauth: {}, timeout: { execution: 120_000 } })
     await result.dispose()
   })
 
@@ -93,6 +93,7 @@ describe("registerPlaudAccounts", () => {
       type: "remote",
       url: "https://mcp.plaud.ai/mcp",
       oauth: { redirect_uri: "https://app.example.test/connected" },
+      timeout: { execution: 120_000 },
     })
     expect((dcr.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_id")
     await dcrResult.dispose()
@@ -161,6 +162,7 @@ describe("registerPlaudAccounts", () => {
       type: "remote",
       url: "https://mcp.plaud.ai/mcp",
       oauth: { client_id: "plaud-dcr-123", redirect_uri: redirectUri },
+      timeout: { execution: 120_000 },
     })
     expect((first.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_secret")
 
@@ -189,6 +191,7 @@ describe("registerPlaudAccounts", () => {
       type: "remote",
       url: "https://mcp.plaud.ai/mcp",
       oauth: { client_id: "plaud-dcr-123", redirect_uri: redirectUri },
+      timeout: { execution: 120_000 },
     })
     await secondResult.dispose()
   })
@@ -235,7 +238,7 @@ describe("registerPlaudAccounts", () => {
       { alias: "personal", name: "plaud-personal" },
     ])
     expect([...servers.keys()]).toEqual(["plaud-work", "plaud-personal"])
-    expect(servers.get("plaud-work")).toEqual({ type: "remote", url: "http://127.0.0.1:9/mcp", oauth: {} })
+    expect(servers.get("plaud-work")).toEqual({ type: "remote", url: "http://127.0.0.1:9/mcp", oauth: {}, timeout: { execution: 120_000 } })
     await result.dispose()
   })
 

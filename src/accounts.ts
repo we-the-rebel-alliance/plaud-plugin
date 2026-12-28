@@ -65,6 +65,9 @@ interface RegisterHooks {
   readonly fetch?: typeof globalThis.fetch | undefined
 }
 
+/** Hard execution deadline in milliseconds for each vendor MCP tool call. */
+const EXECUTION_TIMEOUT_MS = 120_000
+
 const WATCHED_EVENTS = ["integration.updated", "mcp.status.changed", "credential.updated", "credential.switched"] as const
 
 /**
@@ -101,7 +104,7 @@ export async function registerPlaudAccounts(
   const manager = createDynamicAccountsManager(context, {
     manifest,
     options,
-    server: (_account, _name) => ({ type: "remote", url, oauth }),
+    server: (_account, _name) => ({ type: "remote", url, oauth, timeout: { execution: EXECUTION_TIMEOUT_MS } }),
   })
   const registration = await manager.sync()
 

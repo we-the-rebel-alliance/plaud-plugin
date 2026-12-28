@@ -36,7 +36,7 @@ and committed, so CI re-runs the bundle and refuses a stale copy.
 
 ## The contract pin
 
-`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.6`. The
+`package.json` pins the contract to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.7`. The
 committed `package-lock.json` records the same URL, so a fresh `npm ci` needs no SSH key. Never copy a contract module
 into this repository.
 

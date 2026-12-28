@@ -21,6 +21,7 @@ import type { Rule } from "./export/matcher.js"
 import { handlersFor, owners } from "./handlers/index.js"
 import { aliasRevisions } from "./handlers/runtime.js"
 import { manifest, packageName, version } from "./manifest.js"
+import { createPersistedOwners } from "./owner-cache.js"
 import { createProvider, serverName, type ToolExecutor } from "./provider/client.js"
 import { loadSettings } from "./settings.js"
 import { readSkills, registerSkills } from "./skills.js"
@@ -38,6 +39,7 @@ export default Plugin.define({
     if (!plan.ok) throw new Error(`OPTIONS_INVALID: ${plan.problems.join("; ")}. Next step: fix the plugin's accounts option.`)
 
     const ownerStore = owners()
+    const persistedOwners = createPersistedOwners(context.storage, { mcp: context.mcp, integration: context.integration })
     const revisionStore = aliasRevisions()
     let skillSurface: QuietSurface | undefined
 
@@ -62,9 +64,10 @@ export default Plugin.define({
 
     // Plaud's MCP server holds the credentials: one server per static or dynamic alias, named plaud or plaud-<alias>.
     const registered = await registerPlaudAccounts(context, manifest, options, settings.url, {
-      onRevoke: (alias) => {
+      onRevoke: async (alias) => {
         ownerStore.delete(alias)
         revisionStore.bump(alias)
+        await persistedOwners.clear(alias)
       },
       onStatusChange: (servers) => refreshQuietSkills(servers),
     })
@@ -88,6 +91,7 @@ export default Plugin.define({
           if (result.ok) {
             ownerStore.delete(result.value.alias)
             revisionStore.bump(result.value.alias)
+            await persistedOwners.clear(result.value.alias)
             await refreshQuietSkills()
           }
           return result
@@ -144,6 +148,7 @@ export default Plugin.define({
         return (session.permissions ?? []) as readonly Rule[]
       },
       owners: ownerStore,
+      persistedOwners,
       revisions: revisionStore,
     })
 

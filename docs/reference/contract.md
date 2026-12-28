@@ -26,18 +26,18 @@ Release. Nothing is published to npm.
 
 - `we-the-rebel-alliance-plaud-plugin-<version>.tgz` is the packed plugin. It carries `dist/index.js`, the OpenCode
   server entry, the skills and the assets. Its `capabilities` manifest is version 2, and the plugin surface it
-  declares is `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.6.
+  declares is `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7.
 - `conformance.json` is `plugin-kit check --json`'s report of the T0 and T1 conformance suites on
-  `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.6.
+  `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7.
 - `SHA256SUMS` holds the SHA-256 of the tarball and the report.
 
-`v0.0.0-beta.6` is a beta release for OpenCode 2.6.7; a consumer installs it by tag, never from `master`.
+`v0.0.0-beta.7` is a beta release for OpenCode 2.6.7; a consumer installs it by tag, never from `master`.
 
 ## Consumes
 
 **Consumes:** plugin-contract at its pinned version, OpenCode's public plugin API, and Plaud's hosted MCP server.
 
-- `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.6, at commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`. `package.json` pins the tag and `package-lock.json` resolves the same commit. Its runtime modules are inlined into `dist/index.js`, and its licence is
+- `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.7, at commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`. `package.json` pins the tag and `package-lock.json` resolves the same commit. Its runtime modules are inlined into `dist/index.js`, and its licence is
   in `NOTICE`.
 - OpenCode's public plugin API at `2.6.7`, through the `@opencode/*` packages. The supported release is
   `2.6.7`, with `tested` empty; another release starts and reports untested status, and `allowUntestedHost` is accepted
@@ -52,7 +52,7 @@ Release. Nothing is published to npm.
 The managed host in `app` installs the plugin from a release tag. A person installs it in their own OpenCode with:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.6
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.0-beta.7
 ```
 
 `deploy` does not run or pin this repository.

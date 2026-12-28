@@ -24,7 +24,16 @@ export function probeHandler(runtime: HandlerRuntime): MethodHandler {
       const parsed = parseProbeInput(input)
       if (!parsed.ok) refuseInput(parsed.problems)
       if (parsed.value.source !== undefined && parsed.value.source !== RECORDINGS) refuseSource(parsed.value.source)
+      const before = runtime.revisions.get(call.account)
+      const captured = await runtime.persistedOwners?.capture(call.account)
       const owner = ownerOf(await runtime.provider.read(call.account, TOOLS.user, {}, call))
+      if (runtime.revisions.get(call.account) !== before) {
+        throw new SourceError({
+          code: "UNAVAILABLE",
+          what: `the Plaud account "${call.account}" changed while its sign-in was being verified`,
+          next: "Retry once the sign-in is stable.",
+        })
+      }
       if (owner === undefined) {
         throw new SourceError({
           code: "UNAVAILABLE",
@@ -32,7 +41,7 @@ export function probeHandler(runtime: HandlerRuntime): MethodHandler {
           next: "Read status, and sign in to this account again if it shows a problem.",
         })
       }
-      rememberOwner(runtime, call.account, owner)
+      rememberOwner(runtime, call.account, owner, captured)
       return probeResult({ source: RECORDINGS, account: call.account, owner })
     },
   }

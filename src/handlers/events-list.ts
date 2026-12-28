@@ -261,6 +261,7 @@ async function recordingsPage(read: Read, request: EventsListRequest, account: s
   let owner = cached
   if (owner === undefined || request.cursor !== undefined) {
     const before = runtime.revisions.get(account)
+    const captured = await runtime.persistedOwners?.capture(account)
     const probed = ownerOf(await read(TOOLS.user, {}))
     if (runtime.revisions.get(account) !== before) {
       throw new SourceError({
@@ -285,7 +286,7 @@ async function recordingsPage(read: Read, request: EventsListRequest, account: s
       })
     }
     if (existing === undefined || existing.id !== probed.id) {
-      rememberOwner(runtime, account, probed)
+      rememberOwner(runtime, account, probed, captured)
       owner = probed
     } else {
       owner = existing
