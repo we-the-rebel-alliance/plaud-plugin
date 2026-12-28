@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.6 (2026-12-28)
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.6` (commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`) and rebuilds `dist/index.js`.
+- **OAuth client registration:** when `options.oauth.clientId` is set, fetches the Client ID Metadata Document and registers once at `https://mcp.plaud.ai/register` using the app's own `client_name`, `logo_uri`, and `client_uri` (no hardcoded app name, `token_endpoint_auth_method: "none"`, any returned `client_secret` ignored), caches the issued `client_id` in plugin storage, and passes `{ client_id, redirect_uri }` to OpenCode. When `clientId` is omitted, forwards strictly `{ redirect_uri }` without fetching or registering; when `options.oauth` is absent, passes `{}`. Keeps the single awake `dist/index.js` entry so registration runs consistently at setup.
+- **Re-sign-in note:** if you signed in previously with a dynamically registered client, sign in once more so token renewal uses the registered client.
+
 ## 0.0.0-beta.5 (2026-12-27)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.5` and rebuilds `dist/index.js`.

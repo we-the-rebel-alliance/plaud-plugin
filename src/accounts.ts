@@ -1,6 +1,7 @@
 /**
  * The account wiring for the `mcp` mechanism, through the contract's `accounts` module: dynamic runtime accounts
- * (Way B), `options.oauth` forwarding (no client secret, no fixed port), and per-alias disconnect/revoke cleanup.
+ * (Way B), `options.oauth` metadata-driven dynamic client registration (no client secret, no fixed port, no hardcoded
+ * app name), and per-alias disconnect/revoke cleanup.
  *
  * Plaud's hosted MCP server holds the credentials, and OpenCode keys the OAuth per server. One server per alias, named
  * `plaud` for `default` and `plaud-<alias>` otherwise, all on the one endpoint in `src/provider/`.
@@ -10,6 +11,7 @@ import {
   createDynamicAccountsManager,
   oauthClientOptions,
   openCodeOAuthConfig,
+  registerOAuthClientFromMetadata,
   type AccountProfile,
   type AccountSignal,
   type AccountStorage,
@@ -17,7 +19,7 @@ import {
   type DynamicAccountsManager,
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { serverName } from "./provider/client.js"
+import { REGISTRATION_ENDPOINT, serverName } from "./provider/client.js"
 
 /** One server in OpenCode's own MCP list, as `ctx.mcp.list()` answers it. */
 interface McpServerInfo {
@@ -60,14 +62,18 @@ export interface PlaudAccountsRegistration extends AccountsRegistration, Dynamic
 interface RegisterHooks {
   readonly onRevoke?: (alias: string) => void | Promise<void>
   readonly onStatusChange?: (servers: readonly McpServerInfo[]) => void | Promise<void>
+  readonly fetch?: typeof globalThis.fetch | undefined
 }
 
 const WATCHED_EVENTS = ["integration.updated", "mcp.status.changed", "credential.updated", "credential.switched"] as const
 
 /**
- * Register one Plaud MCP server per static and dynamic alias, forward only `redirect_uri` from validated
- * `options.oauth` (Plaud uses dynamic client registration), wire per-alias revoke cleanup, and return the live
- * manager and watcher disposer.
+ * Register one Plaud MCP server per static and dynamic alias, resolve `options.oauth` (omitted -> `{}`, `redirectUri`
+ * only -> `{ redirect_uri }`, `clientId` + `redirectUri` -> RFC 7591 registration from the metadata document cached in
+ * `context.storage`), wire per-alias revoke cleanup, and return the live manager and watcher disposer.
+ *
+ * If `options.oauth.clientId` is set and no matching registration is cached yet, metadata fetch and registration errors
+ * fail setup closed with the contract error rather than silently falling back to a default client name.
  */
 export async function registerPlaudAccounts(
   context: AccountsContext,
@@ -81,7 +87,16 @@ export async function registerPlaudAccounts(
     throw new Error(`OPTIONS_INVALID: ${oauthChecked.problems.join("; ")}. Next step: fix options.oauth in this plugin's options.`)
   }
   const oauth =
-    oauthChecked.value === undefined ? {} : openCodeOAuthConfig({ redirectUri: oauthChecked.value.redirectUri })
+    oauthChecked.value === undefined
+      ? {}
+      : oauthChecked.value.clientId === undefined
+        ? openCodeOAuthConfig(oauthChecked.value)
+        : await registerOAuthClientFromMetadata({
+            oauth: oauthChecked.value,
+            registrationEndpoint: REGISTRATION_ENDPOINT,
+            storage: context.storage,
+            ...(hooks.fetch === undefined ? {} : { fetch: hooks.fetch }),
+          })
 
   const manager = createDynamicAccountsManager(context, {
     manifest,
