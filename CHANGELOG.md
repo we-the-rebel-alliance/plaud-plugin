@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.7 (2026-12-28)
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.7` (commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`) and rebuilds `dist/index.js`.
+- **Execution timeout:** sets a 120-second `timeout.execution` limit (`EXECUTION_TIMEOUT_MS = 120_000`) on every registered Plaud MCP server.
+- **Status owner after restart:** caches each account's verified owner in plugin storage alongside the host's active credential identifier, falling back to it in `status` when the live lookup is unavailable only if the active credential matches and clearing it on sign-out or account change.
+
 ## 0.0.0-beta.6 (2026-12-28)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.6` (commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`) and rebuilds `dist/index.js`.

@@ -18,6 +18,7 @@ interface RuntimeParts {
   readonly agentRules?: HandlerRuntime["agentRules"]
   readonly sessionRules?: HandlerRuntime["sessionRules"]
   readonly hostVersion?: string
+  readonly persistedOwners?: HandlerRuntime["persistedOwners"]
 }
 
 /** A runtime over the synthetic two-account provider. */
@@ -40,6 +41,7 @@ export function runtimeFor(parts: RuntimeParts = {}): HandlerRuntime {
     agentRules: parts.agentRules ?? (async () => []),
     sessionRules: parts.sessionRules ?? (async () => []),
     owners: owners(),
+    ...(parts.persistedOwners === undefined ? {} : { persistedOwners: parts.persistedOwners }),
     revisions: aliasRevisions(),
   }
 }

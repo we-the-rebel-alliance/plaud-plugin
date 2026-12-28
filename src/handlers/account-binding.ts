@@ -8,6 +8,7 @@
  */
 import { createHash } from "node:crypto"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { OwnerCapture } from "../owner-cache.js"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { TOOLS, type ProviderCall } from "../provider/client.js"
 import { ownerOf } from "../provider/owner.js"
@@ -42,15 +43,22 @@ function noOwner(account: string): never {
 }
 
 /** Keep a verified owner, bumping the alias revision when the subject changes. */
-export function rememberOwner(runtime: HandlerRuntime, account: string, owner: Owner): void {
+export function rememberOwner(
+  runtime: HandlerRuntime,
+  account: string,
+  owner: Owner,
+  captured?: OwnerCapture | undefined,
+): void {
   const previous = runtime.owners.get(account)
   if (previous !== undefined && previous.id !== owner.id) runtime.revisions.bump(account)
   runtime.owners.set(account, owner)
+  void runtime.persistedOwners?.remember(account, owner, captured)
 }
 
 /** Verify Plaud's signed-in user and bind the plan to its exact subject digest and current alias revision. */
 export async function bindAccount(runtime: HandlerRuntime, account: string, call: ProviderCall): Promise<AccountBinding> {
   const before = runtime.revisions.get(account)
+  const captured = await runtime.persistedOwners?.capture(account)
   const owner = ownerOf(await runtime.provider.read(account, TOOLS.user, {}, call))
   if (runtime.revisions.get(account) !== before) {
     throw new SourceError({
@@ -60,7 +68,7 @@ export async function bindAccount(runtime: HandlerRuntime, account: string, call
     })
   }
   if (owner === undefined) noOwner(account)
-  rememberOwner(runtime, account, owner)
+  rememberOwner(runtime, account, owner, captured)
   return { account, subject: subjectDigest(owner.id), revision: runtime.revisions.get(account) }
 }
 

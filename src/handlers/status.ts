@@ -62,10 +62,13 @@ async function ownerFor(runtime: HandlerRuntime, account: string, signal: Accoun
   const kept = runtime.owners.get(account)
   if (signal.state !== "ready") return kept
   try {
+    const before = runtime.revisions.get(account)
+    const captured = await runtime.persistedOwners?.capture(account)
     const owner = ownerOf(await runtime.provider.read(account, TOOLS.user, {}, call))
-    if (owner !== undefined) rememberOwner(runtime, account, owner)
-    return owner ?? kept
+    if (runtime.revisions.get(account) !== before) return await runtime.persistedOwners?.get(account)
+    if (owner !== undefined) rememberOwner(runtime, account, owner, captured)
+    return owner ?? kept ?? (await runtime.persistedOwners?.get(account))
   } catch {
-    return kept
+    return kept ?? (await runtime.persistedOwners?.get(account))
   }
 }

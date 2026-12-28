@@ -11,6 +11,7 @@ import type {
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { ExportLocation } from "../export/gate.js"
+import type { OwnerCapture } from "../owner-cache.js"
 import type { Provider } from "../provider/client.js"
 
 /** The declared events source's name: `plaud.recordings`' `input.source`. */
@@ -113,6 +114,15 @@ export interface HandlerRuntime {
   agentRules(agent: string): Promise<readonly import("../export/matcher.js").Rule[]>
   sessionRules(sessionID: string): Promise<readonly import("../export/matcher.js").Rule[]>
   readonly owners: Owners
+  /** Optional credential-bound persisted owner cache for `status` right after restart. */
+  readonly persistedOwners?:
+    | {
+        get(alias: string): Promise<Owner | undefined>
+        capture(alias: string): Promise<OwnerCapture | undefined>
+        remember(alias: string, owner: Owner, expected: OwnerCapture | undefined): Promise<void>
+        clear(alias: string): Promise<void>
+      }
+    | undefined
   /** Each alias's revision, bumped when its sign-in or verified owner changes. */
   readonly revisions: AliasRevisions
 }

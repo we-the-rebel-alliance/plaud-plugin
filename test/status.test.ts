@@ -85,6 +85,29 @@ describe("status", () => {
     expect(status.accounts[1]).toEqual({ alias: "personal", state: "ready", owner: { id: "plaud:user-personal", label: "Sam" } })
   })
 
+  it("falls back to the credential-bound persisted owner when the live identity read fails after restart", async () => {
+    const provider = createFakeProvider()
+    provider.read = async () => {
+      throw new Error("denied")
+    }
+    const persisted = { id: "plaud:user-work", label: "Ana" }
+    const runtime = runtimeFor({
+      provider,
+      persistedOwners: {
+        get: async (alias) => (alias === "work" ? persisted : undefined),
+        capture: async () => undefined,
+        remember: async () => undefined,
+        clear: async () => undefined,
+      },
+    })
+    const status = (await run(runtime, "status", {})) as Status
+    expect(status.state).toBe("ready")
+    expect(status.accounts).toEqual([
+      { alias: "work", state: "ready", owner: persisted },
+      { alias: "personal", state: "ready" },
+    ])
+  })
+
   it("still answers when Plaud cannot name an account, leaving its owner out", async () => {
     const provider = createFakeProvider()
     provider.read = async () => {
