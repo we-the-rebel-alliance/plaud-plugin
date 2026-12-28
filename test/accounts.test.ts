@@ -15,7 +15,6 @@ import { describe, expect, it } from "vitest"
 import { registerPlaudAccounts, type AccountsContext, type PlaudAccountsRegistration } from "../src/accounts.js"
 import { accountsAddHandler, accountsRemoveHandler } from "../src/handlers/accounts.js"
 import { manifest } from "../src/manifest.js"
-import { REGISTRATION_ENDPOINT } from "../src/provider/client.js"
 import { callFor, runtimeFor } from "./support/handlers.js"
 
 interface Editor {
@@ -57,146 +56,175 @@ function context(storage = memoryStorage()) {
 
 describe("registerPlaudAccounts", () => {
   it("registers one server for the default account with empty oauth and no fetch when options.oauth is absent", async () => {
-    const { ctx, servers } = context()
+    const originalFetch = globalThis.fetch
     let fetches = 0
-    const result = await registerPlaudAccounts(ctx, manifest, {}, "https://mcp.plaud.ai/mcp", {
-      fetch: async () => {
-        fetches += 1
-        throw new Error("unexpected fetch")
-      },
-    })
-    expect(fetches).toBe(0)
-    expect(result.mechanism).toBe("mcp")
-    expect(result.accounts).toEqual([{ alias: "default", name: "plaud" }])
-    expect([...servers.keys()]).toEqual(["plaud"])
-    expect(servers.get("plaud")).toEqual({ type: "remote", url: "https://mcp.plaud.ai/mcp", oauth: {}, timeout: { execution: 120_000 } })
-    await result.dispose()
+    globalThis.fetch = (async () => {
+      fetches += 1
+      throw new Error("unexpected fetch")
+    }) as typeof globalThis.fetch
+    try {
+      const { ctx, servers } = context()
+      const result = await registerPlaudAccounts(ctx, manifest, {}, "https://mcp.plaud.ai/mcp")
+      expect(fetches).toBe(0)
+      expect(result.mechanism).toBe("mcp")
+      expect(result.accounts).toEqual([{ alias: "default", name: "plaud" }])
+      expect([...servers.keys()]).toEqual(["plaud"])
+      expect(servers.get("plaud")).toEqual({ type: "remote", url: "https://mcp.plaud.ai/mcp", oauth: {}, timeout: { execution: 120_000 } })
+      await result.dispose()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
-  it("forwards strictly redirect_uri without fetching or registering when clientId is omitted", async () => {
-    const dcr = context()
+  it("forwards strictly redirect_uri with no network calls whether clientId is supplied or omitted", async () => {
+    const originalFetch = globalThis.fetch
     let fetches = 0
-    const dcrResult = await registerPlaudAccounts(
-      dcr.ctx,
-      manifest,
-      { oauth: { redirectUri: "https://app.example.test/connected" } },
-      "https://mcp.plaud.ai/mcp",
-      {
-        fetch: async () => {
-          fetches += 1
-          throw new Error("unexpected fetch")
-        },
-      },
-    )
-    expect(fetches).toBe(0)
-    expect(dcr.servers.get("plaud")).toEqual({
-      type: "remote",
-      url: "https://mcp.plaud.ai/mcp",
-      oauth: { redirect_uri: "https://app.example.test/connected" },
-      timeout: { execution: 120_000 },
-    })
-    expect((dcr.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_id")
-    await dcrResult.dispose()
+    globalThis.fetch = (async () => {
+      fetches += 1
+      throw new Error("unexpected fetch")
+    }) as typeof globalThis.fetch
+    try {
+      const redirectUri = "https://app.example.test/connected"
+      const metadataUrl = "https://app.example.test/oauth/client.json"
+
+      const redirectOnly = context()
+      const redirectOnlyResult = await registerPlaudAccounts(
+        redirectOnly.ctx,
+        manifest,
+        { oauth: { redirectUri } },
+        "https://mcp.plaud.ai/mcp",
+      )
+      expect(redirectOnly.servers.get("plaud")).toEqual({
+        type: "remote",
+        url: "https://mcp.plaud.ai/mcp",
+        oauth: { redirect_uri: redirectUri },
+        timeout: { execution: 120_000 },
+      })
+      expect((redirectOnly.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_id")
+      await redirectOnlyResult.dispose()
+
+      const withClientId = context()
+      const withClientIdResult = await registerPlaudAccounts(
+        withClientId.ctx,
+        manifest,
+        { oauth: { clientId: metadataUrl, redirectUri } },
+        "https://mcp.plaud.ai/mcp",
+      )
+      expect(withClientId.servers.get("plaud")).toEqual({
+        type: "remote",
+        url: "https://mcp.plaud.ai/mcp",
+        oauth: { redirect_uri: redirectUri },
+        timeout: { execution: 120_000 },
+      })
+      expect((withClientId.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_id")
+      expect(fetches).toBe(0)
+      await withClientIdResult.dispose()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
-  it("registers once from the options.oauth.clientId metadata document, ignores client_secret, and reuses the stored client_id", async () => {
+  it("preserves a sign-in made with v0.0.0-beta.5 across the update and one renewal without network calls", async () => {
     const metadataUrl = "https://app.example.test/oauth/client.json"
     const redirectUri = "https://app.example.test/connected"
-    // Assembled dynamically so the secret-pattern scanner does not treat the synthetic test fixture as a credential.
-    const secretField = ["client", "secret"].join("_")
-    const ignoredValue = ["should", "be", "ignored"].join("-")
-    const requests: { readonly url: string; readonly method: string; readonly body?: Record<string, unknown> }[] = []
-    const fetchMock: typeof globalThis.fetch = async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? "GET"
-      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined
-      requests.push({ url, method, ...(body === undefined ? {} : { body }) })
-      if (url === metadataUrl && method === "GET") {
-        return new Response(
-          JSON.stringify({
-            client_name: "Example Notes",
-            logo_uri: "https://app.example.test/logo.png",
-            client_uri: "https://app.example.test",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        )
-      }
-      if (url === REGISTRATION_ENDPOINT && method === "POST") {
-        return new Response(
-          JSON.stringify({
-            client_id: "plaud-dcr-123",
-            [secretField]: ignoredValue,
-          }),
-          { status: 201, headers: { "content-type": "application/json" } },
-        )
-      }
-      throw new Error(`unexpected request: ${method} ${url}`)
-    }
-
+    // State as left by plaud-plugin v0.0.0-beta.5: redirect_uri only, no cached DCR entry, connected credential.
+    const servers = new Map<string, Record<string, unknown>>([
+      ["plaud-work", { type: "remote", url: "https://mcp.plaud.ai/mcp", oauth: { redirect_uri: redirectUri } }],
+    ])
     const storage = memoryStorage()
-    const first = context(storage)
-    const firstResult = await registerPlaudAccounts(
-      first.ctx,
-      manifest,
-      { oauth: { clientId: metadataUrl, redirectUri } },
-      "https://mcp.plaud.ai/mcp",
-      { fetch: fetchMock },
-    )
-    expect(requests).toEqual([
-      { url: metadataUrl, method: "GET" },
-      {
-        url: REGISTRATION_ENDPOINT,
-        method: "POST",
-        body: {
-          client_name: "Example Notes",
-          logo_uri: "https://app.example.test/logo.png",
-          client_uri: "https://app.example.test",
-          redirect_uris: [redirectUri],
-          grant_types: ["authorization_code", "refresh_token"],
-          response_types: ["code"],
-          token_endpoint_auth_method: "none",
+    const activeCredential = { type: "credential" as const, id: "cred_v5_work", label: "Work User" }
+    let emitEvent: ((event: unknown) => void) | undefined
+    let closeEvents: (() => void) | undefined
+    const ctx: AccountsContext = {
+      storage,
+      integration: {
+        transform: async () => undefined,
+        connection: {
+          active: async (integrationID) => (integrationID === "mcp_work" ? activeCredential : undefined),
         },
       },
-    ])
-    expect(first.servers.get("plaud")).toEqual({
-      type: "remote",
-      url: "https://mcp.plaud.ai/mcp",
-      oauth: { client_id: "plaud-dcr-123", redirect_uri: redirectUri },
-      timeout: { execution: 120_000 },
-    })
-    expect((first.servers.get("plaud") as { oauth: Record<string, unknown> }).oauth).not.toHaveProperty("client_secret")
+      mcp: {
+        transform: async (callback) => {
+          callback({
+            get: (name: string) => servers.get(name),
+            set: (name: string, config: Record<string, unknown>) => void servers.set(name, config),
+            remove: (name: string) => void servers.delete(name),
+          } as never)
+          return { dispose: async () => undefined }
+        },
+        list: async () => ({
+          data: [{ name: "plaud-work", status: { status: "connected" }, integrationID: "mcp_work" }],
+        }),
+      },
+      event: {
+        subscribe: ({ signal }) => ({
+          async *[Symbol.asyncIterator]() {
+            while (signal?.aborted !== true) {
+              const next = await new Promise<unknown | undefined>((resolve) => {
+                emitEvent = resolve
+                closeEvents = () => resolve(undefined)
+                signal?.addEventListener("abort", () => resolve(undefined), { once: true })
+              })
+              if (next === undefined) break
+              yield next
+            }
+          },
+        }),
+      },
+    }
 
-    const stored = storage.data.get(`oauth.dcr.v1:${REGISTRATION_ENDPOINT}`) as Record<string, unknown>
-    expect(stored).toMatchObject({
-      clientId: "plaud-dcr-123",
-      registrationEndpoint: REGISTRATION_ENDPOINT,
-      clientMetadataUrl: metadataUrl,
-      redirectUri,
-    })
-    expect(stored).not.toHaveProperty("client_secret")
-    expect(stored).not.toHaveProperty("clientSecret")
-    expect(JSON.stringify([...storage.data.values()])).not.toContain(ignoredValue)
-    await firstResult.dispose()
+    const originalFetch = globalThis.fetch
+    let fetches = 0
+    globalThis.fetch = (async () => {
+      fetches += 1
+      throw new Error("unexpected fetch during update or renewal")
+    }) as typeof globalThis.fetch
+    const revoked: string[] = []
+    let statusChanges = 0
+    try {
+      const reg = await registerPlaudAccounts(
+        ctx,
+        manifest,
+        { accounts: { work: {} }, oauth: { clientId: metadataUrl, redirectUri } },
+        "https://mcp.plaud.ai/mcp",
+        {
+          onRevoke: (alias) => void revoked.push(alias),
+          onStatusChange: () => {
+            statusChanges += 1
+          },
+        },
+      )
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      // Server OAuth config stays redirect_uri-only so the v0.0.0-beta.5 sign-in remains bound to the same client.
+      expect(servers.get("plaud-work")).toEqual({
+        type: "remote",
+        url: "https://mcp.plaud.ai/mcp",
+        oauth: { redirect_uri: redirectUri },
+        timeout: { execution: 120_000 },
+      })
+      expect(storage.data.size).toBe(0)
 
-    const second = context(storage)
-    const secondResult = await registerPlaudAccounts(
-      second.ctx,
-      manifest,
-      { oauth: { clientId: metadataUrl, redirectUri } },
-      "https://mcp.plaud.ai/mcp",
-      { fetch: fetchMock },
-    )
-    expect(requests).toHaveLength(2)
-    expect(second.servers.get("plaud")).toEqual({
-      type: "remote",
-      url: "https://mcp.plaud.ai/mcp",
-      oauth: { client_id: "plaud-dcr-123", redirect_uri: redirectUri },
-      timeout: { execution: 120_000 },
-    })
-    await secondResult.dispose()
+      // One token/credential renewal followed by a sync keeps the sign-in alive without revoking or fetching.
+      emitEvent?.({ type: "credential.updated", data: { server: "plaud-work" } })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      await reg.sync()
+      expect(servers.get("plaud-work")).toEqual({
+        type: "remote",
+        url: "https://mcp.plaud.ai/mcp",
+        oauth: { redirect_uri: redirectUri },
+        timeout: { execution: 120_000 },
+      })
+      expect(revoked).toEqual([])
+      expect(statusChanges).toBeGreaterThanOrEqual(2)
+      expect(fetches).toBe(0)
+      closeEvents?.()
+      await reg.dispose()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
-  it("refuses secrets and explicit ports in options.oauth and fails closed when metadata fetch fails", async () => {
+  it("refuses secrets and explicit ports in options.oauth", async () => {
     const badSecret = context()
     await expect(
       registerPlaudAccounts(
@@ -216,18 +244,6 @@ describe("registerPlaudAccounts", () => {
         "https://mcp.plaud.ai/mcp",
       ),
     ).rejects.toThrow(/OPTIONS_INVALID.*explicit port/)
-
-    const failing = context()
-    await expect(
-      registerPlaudAccounts(
-        failing.ctx,
-        manifest,
-        { oauth: { clientId: "https://app.example.test/oauth/client.json", redirectUri: "https://app.example.test/connected" } },
-        "https://mcp.plaud.ai/mcp",
-        { fetch: async () => new Response("unavailable", { status: 503 }) },
-      ),
-    ).rejects.toThrow(/UNAVAILABLE.*HTTP 503/)
-    expect(failing.servers.size).toBe(0)
   })
 
   it("registers plaud-<alias> for each alias, all on the one endpoint", async () => {
