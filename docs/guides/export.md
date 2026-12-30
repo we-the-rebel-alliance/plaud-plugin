@@ -30,8 +30,8 @@ const written = await tools.plaud.export({ planId: plan.planId })
 - A plan commits once and expires 15 minutes after it was made. A completed plan returns its first answer again
   without writing again; an in-flight, failed or expired plan is `PLAN_USED` or `PLAN_INVALID`, so plan again.
 
-Show the person `plan.output.path` before the commit. The export asks for confirmation at `all` and `ask-changes`; at
-`read-only` it is refused.
+Show the person `plan.output.path` before the commit. At `ask-changes` the export asks for confirmation; at `all` it
+runs without asking unless an OpenCode rule or `effect: "deny"` says otherwise; at `read-only` it is refused.
 
 ## What the plan names
 

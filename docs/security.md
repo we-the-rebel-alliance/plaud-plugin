@@ -86,8 +86,9 @@ workspace refuses the export with `UNAVAILABLE`: its files are on the workspace 
 ## Confirmation
 
 `plaud.export` has effects `["local"]` and class `export`, and it is confirmation-sensitive: the `export` method
-declares `effect: "ask"`, so an agent tool or Code Mode call asks for confirmation at `all` and `ask-changes`, and
-`read-only` refuses it. A declined ask is final and writes nothing. `plan_export` previews without writing and verifies
+declares `effect: "ask"`, so under `ask-changes` an agent tool or Code Mode call asks for confirmation and under
+`read-only` it is refused. Under `all` the allow-by-default access rule lets it run without asking, while OpenCode
+rules, a session ask and `effect: "deny"` still apply. A declined ask is final and writes nothing. `plan_export` previews without writing and verifies
 Plaud's signed-in user so the plan binds that exact subject digest and the alias revision, never exposing the provider
 id. `export` takes only the plan id and re-checks that binding before and after every asynchronous step, including a
 fresh subject and revision fence after the staging file is synced and closed and immediately before placement, refusing
@@ -98,7 +99,7 @@ the contract requires. The plugin has no sharing, sending or other non-local act
 `register` keeps each preview and its result in `opencode/plugin-data/plaud/execution.sqlite` inside the person's data
 folder (`$XDG_DATA_HOME`, otherwise `~/.local/share`), readable only by that account. It holds the whole preview, with
 paths and names and whatever the question shortens, and no sign-in token or key. A plan can be committed for 15 minutes,
-also after a restart, and the commit asks as always; a preview's content is deleted when its commit ends, or at the next
+also after a restart, and the commit follows the access rules as always; a preview's content is deleted when its commit ends, or at the next
 preview or start after its 15 minutes if nobody commits it; its ids and times and the answer of a successful commit stay
 for at least seven days, and a commit with an unknown outcome stays on record without the content, so nothing runs
 twice.
