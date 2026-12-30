@@ -17,6 +17,8 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
   against the synthetic provider, including recent's whole-window read, its day-by-day fallback and its limit of 5 requests.
 - `test/late-uploads.test.ts` covers a device that reaches Plaud late: the settle window, the two-week lookback, the
   `expired` gap and the `window-truncated` gap with re-read recovery.
+- `test/release-probes.test.ts` covers the export preview for two aliases with similarly titled recordings, and a
+  recordings cursor that resumes across a restart and overlapping pages without skipped or reattributed ids.
 - `test/provider.test.ts` pins Plaud's wire shapes: the tool names, the payload readers, error sanitisation, the exact
   subject id rules and the cursor's order.
 - `test/settings.test.ts` holds the options to their schema and defaults.
@@ -38,8 +40,10 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
 
 `test/host/` boots a real embedded OpenCode 2.6.7 host on a loopback fake Plaud and loads the built plugin in it. It
 covers the tool list and the one namespace, the three doors, the access levels, Code Mode, the export's approvals and
-the `external_directory` gate, the skills and the pass-through tools. It reads `dist/`, so run `npm run bundle` first,
-as `npm run check` does.
+the `external_directory` gate, the skills and the pass-through tools. `test/host/release-probes.test.ts` also proves a
+declined export writes and downloads nothing, an approved export replays across a restart with one intact output,
+account removal asks and cancels before revocation, and a recordings cursor resumes across a restart. It reads `dist/`,
+so run `npm run bundle` first, as `npm run check` does.
 
 ## The pack suite
 

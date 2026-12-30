@@ -46,6 +46,20 @@ export interface FakePlaud {
   close(): Promise<void>
 }
 
+/** One invented recording the fake lists and serves. */
+interface FakeRecording {
+  readonly id: string
+  readonly name: string
+  readonly start: string
+  readonly createdAt?: string
+  readonly duration?: number
+}
+
+export interface FakePlaudOptions {
+  /** The recordings `list_files` answers; the default is one recent `rec-1`. */
+  readonly recordings?: readonly FakeRecording[]
+}
+
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required })
 
 const TOOLS = [
@@ -60,7 +74,7 @@ const TOOLS = [
   { name: "get_current_user", description: "The signed-in account (fixture)", inputSchema: object({}) },
 ]
 
-export async function startFakePlaud(): Promise<FakePlaud> {
+export async function startFakePlaud(options: FakePlaudOptions = {}): Promise<FakePlaud> {
   const calls: FakeCall[] = []
   const downloads: string[] = []
 
@@ -70,14 +84,20 @@ export async function startFakePlaud(): Promise<FakePlaud> {
     `${origin}${path}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=FIXTUREKEY%2F20261031%2Fus-west-2%2Fs3%2Faws4_request&X-Amz-Date=20261031T090000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&x-id=GetObject&${SIGNATURE}`
   // A recording one hour old keeps `recent`'s 40-day window meaningful whenever the suite runs.
   const recent = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19)
-  const recording = (id: string) => ({
-    id,
-    name: "Weekly sync",
-    created_at: recent,
-    serial_number: "P0000000000",
-    start_at: recent,
-    duration: 63_500,
-  })
+  const recordings = new Map(
+    (options.recordings ?? [{ id: "rec-1", name: "Weekly sync", start: recent, createdAt: recent, duration: 63_500 }]).map((item) => [item.id, item]),
+  )
+  const recording = (id: string) => {
+    const item = recordings.get(id) ?? { id, name: "Weekly sync", start: recent, createdAt: recent, duration: 63_500 }
+    return {
+      id,
+      name: item.name,
+      created_at: item.createdAt ?? item.start,
+      serial_number: "P0000000000",
+      start_at: item.start,
+      duration: item.duration ?? 63_500,
+    }
+  }
   const note = (id: string) => ({
     data_id: `${id}-note`,
     data_type: "auto_sum_note",
@@ -96,7 +116,7 @@ export async function startFakePlaud(): Promise<FakePlaud> {
     const id = String(args.file_id)
     switch (tool) {
       case "list_files":
-        return { type: "files", data: [recording("rec-1")], page: 1, page_size: 10 }
+        return { type: "files", data: [...recordings.keys()].map(recording), page: 1, page_size: 10 }
       case "get_file":
         return {
           ...recording(id),
