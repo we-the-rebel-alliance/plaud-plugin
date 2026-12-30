@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/plaud-plugin",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "Plaud voice recordings: an events source, a recent-recordings snapshot and a local export through Plaud's MCP server",
   "private": true,
   "license": "MIT",
@@ -87,7 +87,7 @@
             "read-only"
           ],
           "default": "all",
-          "description": "How much the plugin's methods may do. Reads run at every level; the export asks for confirmation at all and ask-changes, and is refused at read-only."
+          "description": "How much the plugin's methods may do. Reads run at every level; at all every allowed method runs without asking, at ask-changes mutating methods ask for confirmation, and at read-only mutating methods are refused."
         },
         "accounts": {
           "type": "object",
@@ -479,7 +479,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.0.5",

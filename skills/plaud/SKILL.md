@@ -42,8 +42,8 @@ skill). Nothing in this plugin reads a transcript or note into the conversation.
 ## Access
 
 A read runs at every access level and never asks. Both recording sources read the whole account with no scope filter.
-The export asks for confirmation at `all` and `ask-changes`, and `read-only` refuses it. A declined ask is final: do not
-retry it.
+Under `all` the export runs without asking; at `ask-changes` it asks for confirmation, and `read-only` refuses it.
+OpenCode rules and an `effect: "deny"` still apply. A declined ask is final: do not retry it.
 
 ## Errors
 

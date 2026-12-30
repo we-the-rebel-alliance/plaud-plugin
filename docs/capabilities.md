@@ -72,7 +72,7 @@ None.
   reads no recording, and names the resolved account alias and the canonical file the commit writes (`..` resolved and
   symlinked ancestors followed): `account`, `recordingId`, `kind`, the block for a transcript, the path and whether it
   overwrites. It never fabricates the future size or hash.
-- **`export`** commits that plan. It takes only `{ planId }`, declares `effect: "ask"`, re-checks the plan's account,
+- **`export`** commits that plan. It takes only `{ planId }`, declares `effect: "ask"` (so `ask-changes` asks for confirmation, `all` allows it by default and `read-only` refuses it), re-checks the plan's account,
   bound subject and alias revision before and after its asynchronous reads, re-checks that the destination is still
   the canonical target inside an export root, re-checks the destination's `external_directory` gate, and writes that
   exact file: audio as the recording's MP3, a transcript block or the note tabs as Markdown. A changed sign-in or

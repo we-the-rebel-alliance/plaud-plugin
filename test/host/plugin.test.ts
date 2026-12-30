@@ -122,7 +122,7 @@ describe("doors", () => {
     expect(read.map((call) => call.arguments)).toEqual([{}, {}])
     expect(status).toMatchObject({
       name: "plaud",
-      version: "0.0.9",
+      version: "0.0.10",
       host: { version: host.sdkVersion, range: "2.6.7", tested: [] },
       state: "ready",
       accounts: [
@@ -244,14 +244,11 @@ describe("access", () => {
       await guarded.until("the Plaud tools", async () => ((await guarded.tools()).some((tool) => tool.id === "plaud-work_list_files") ? true : undefined))
       const sessionID = await guarded.session()
       const plan = (await guarded.call(sessionID, "plaud_plan_export", { recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string } } }
-      // The export asks for confirmation even at access all; answer that ask. The hook denies every external_directory
+      // Access all allows the export by default, so no rule denies it. The hook denies every external_directory
       // evaluation; the export's own gate reads the agent's and session's rules only, so it writes. docs/security.md
       // states the hole; a deny in the rules themselves still refuses.
-      const running = guarded.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
-      const ask = await guarded.asked(sessionID)
-      expect(ask).toMatchObject(EXPORT)
-      await guarded.opencode.permission.reply({ sessionID, requestID: ask.id, decision: "once" })
-      expect(await running).toMatchObject({ ok: true })
+      expect(await guarded.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: true })
+      expect(await guarded.pending(sessionID)).toBe(0)
     } finally {
       await guarded.close()
     }
@@ -285,7 +282,7 @@ describe("Code Mode", () => {
 })
 
 describe("other access levels", () => {
-  it("runs reads without asking at access all, and asks before the export", async () => {
+  it("runs reads and the export without asking at access all", async () => {
     const all = await startHost({ options: { accounts: { work: {} }, access: "all" }, config: { permissions: [{ action: "external_directory", resource: "*", effect: "allow" }] } })
     try {
       await all.until("the Plaud tools", async () => ((await all.tools()).some((tool) => tool.id === "plaud-work_list_files") ? true : undefined))
@@ -293,28 +290,22 @@ describe("other access levels", () => {
       expect(await all.call(sessionID, "plaud_recent", { account: "work" }, "build")).toMatchObject({ ok: true })
       expect(await all.pending(sessionID)).toBe(0)
       const plan = (await all.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string; output: { path: string } } } }
-      const running = all.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
-      const ask = await all.asked(sessionID)
-      expect(ask).toMatchObject(EXPORT)
-      await all.opencode.permission.reply({ sessionID, requestID: ask.id, decision: "once" })
-      expect(await running).toMatchObject({ ok: true, result: { output: { output: { path: plan.result.output.output.path } } } })
+      expect(await all.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: true, result: { output: { output: { path: plan.result.output.output.path } } } })
       expect(await all.pending(sessionID)).toBe(0)
     } finally {
       await all.close()
     }
   })
 
-  it("does not write when the export's ask at access all is declined", async () => {
+  it("does not write at access all when a user rule denies the export", async () => {
     const all = await startHost({ options: { accounts: { work: {} }, access: "all" }, config: { permissions: [{ action: "external_directory", resource: "*", effect: "allow" }] } })
     try {
       await all.until("the Plaud tools", async () => ((await all.tools()).some((tool) => tool.id === "plaud-work_list_files") ? true : undefined))
-      const sessionID = await all.session()
+      const sessionID = (await all.opencode.sessions.create({ agent: "build", location: all.location, permissions: [{ action: "plaud.export", resource: "*", effect: "deny" }] })).id
       const before = FILES(all.exportRoot)
-      const plan = (await all.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string; output: { path: string } } } }
-      const running = all.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")
-      const ask = await all.asked(sessionID)
-      await all.opencode.permission.reply({ sessionID, requestID: ask.id, decision: "reject" })
-      expect(await running).toMatchObject({ ok: false })
+      const plan = (await all.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-1", kind: "note" }, "build")) as { result: { output: { planId: string } } }
+      expect(await all.call(sessionID, "plaud_export", { planId: plan.result.output.planId }, "build")).toMatchObject({ ok: false, error: expect.stringContaining("PERMISSION_DENIED") })
+      expect(await all.pending(sessionID)).toBe(0)
       expect(FILES(all.exportRoot)).toEqual(before)
     } finally {
       await all.close()

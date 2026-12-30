@@ -5,7 +5,7 @@ The options and their defaults, generated from `capabilities.options`.
 <!-- generated:configuration -->
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. Reads run at every level; the export asks for confirmation at all and ask-changes, and is refused at read-only. |
+| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. Reads run at every level; at all every allowed method runs without asking, at ask-changes mutating methods ask for confirmation, and at read-only mutating methods are refused. |
 | `accounts` | object | none | One profile per account alias. Each alias signs in to its own Plaud MCP server, named plaud for default and plaud-<alias> otherwise. |
 | `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on other OpenCode versions, and status reports them as untested. |
 | `oauth` | object | none |  |
@@ -30,8 +30,10 @@ The options and their defaults, generated from `capabilities.options`.
 }
 ```
 
-- `access` is the ceiling. Every read runs at every level without asking. The export asks for confirmation at `all`
-  and `ask-changes`, and `read-only` refuses it. A person's answer for one tool, or a rule added later, still wins.
+- `access` is the ceiling. Every read runs at every level without asking. Under `all` every allowed method runs without
+  asking; under `ask-changes` mutating methods such as the export and account changes ask for confirmation; under
+  `read-only` they are refused. A person's answer for one tool, an OpenCode rule added later and an `effect: "deny"`
+  still win.
 - `accounts` is one profile per alias. A Plaud profile has no fields: the sign-in lives on the alias's MCP server.
   With no `accounts` option there is one `default` account on the `plaud` server.
 - `url` is the one Plaud MCP endpoint every server uses. Change it only to reach Plaud through a proxy you run; plain

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.10] - 2026-12-30
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`) and rebuilds `dist/index.js`.
+- **Allow-by-default access:** under `options.access: "all"` every non-denied method now runs without asking; `ask-changes` asks for mutating methods and `read-only` denies them. `effect: "deny"` and OpenCode user rules always apply.
+- **Sources and actions audit:** confirmed Plaud's MCP server exposes five read-only tools (`get_current_user`, `list_files`, `get_file`, `get_note`, `get_transcript`) and no write tool; the `plaud.recordings` events source, `plaud.recent` list snapshot and `plaud.export` local action cover every readable feed and export capability.
+- **Version:** prepared as plain `0.0.10` and updated docs, fixture, skills and tests for the access semantics.
+
 ## 0.0.9 (2026-12-28)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.1` (commit `ac7885054679c116c4df5633dfd6a258063fd324`) and rebuilds `dist/index.js`.

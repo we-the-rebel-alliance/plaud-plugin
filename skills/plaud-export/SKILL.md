@@ -49,8 +49,8 @@ must allow the folder; an ask is a refusal, so an unattended run never waits on 
 
 ## Access and errors
 
-The export asks for confirmation at `all` and `ask-changes`; `read-only` refuses it. A declined ask is final: do not
-retry it.
+Under `all` the export runs without asking; at `ask-changes` it asks for confirmation, and `read-only` refuses it.
+OpenCode rules and an `effect: "deny"` still apply. A declined ask is final: do not retry it.
 
 - `PERMISSION_DENIED`: the path is outside the export roots, reaches out through a symlink, or is not allowed by
   `external_directory`; follow the next step instead of retrying.

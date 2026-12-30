@@ -57,20 +57,20 @@ one per alias.
 - **Not for:** recording, transcribing, storing or managing Plaud's content and accounts; Plaud's app and hosted
   service own that. It is not another vendor's connector: each lives in its own `<vendor>-plugin` repository.
 - **Publishes:** the packed plugin tarball `@we-the-rebel-alliance/plaud-plugin` at each `v<version>` GitHub Release,
-  with its capabilities manifest at version 2; the `conformance.json` report for `@we-the-rebel-alliance/plugin-contract` v0.8.1; and
+  with its capabilities manifest at version 2; the `conformance.json` report for `@we-the-rebel-alliance/plugin-contract` v0.8.3; and
   `SHA256SUMS`. Nothing on npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.8.1, at commit `ac7885054679c116c4df5633dfd6a258063fd324`
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` v0.8.3, at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`
   (`package-lock.json` resolves the same commit); OpenCode's public plugin API `2.6.7`, with OpenCode `2.6.7` the supported beta target and other
   versions starting and reporting untested status, refusing only when a required API is missing; and Plaud's hosted
   MCP server at `https://mcp.plaud.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host built in `app` and a person's OpenCode, from
-  `github:we-the-rebel-alliance/plaud-plugin#v0.0.9`; not `deploy`.
+  `github:we-the-rebel-alliance/plaud-plugin#v0.0.10`; not `deploy`.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.1/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.3/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
@@ -80,8 +80,9 @@ The host chooses an available account method and verifies the selected account a
 - **A cursor that never invents an item.** The feed orders on `(timestamp, id)` and reports late recordings and
   unverified history as a `gap`, so a consumer never fills one in.
 - **One account per alias.** `plaud` for the default, `plaud-<alias>` for the others, each signed in through `/mcps`.
-- **One ceiling for everything.** `access` is `all`, `ask-changes` or `read-only`; every read runs at every level, and
-  the export always asks for confirmation or is refused.
+- **One ceiling for everything.** `access` is `all`, `ask-changes` or `read-only`; every read runs at every level,
+  `all` allows every non-denied method, `ask-changes` asks for mutating methods such as the export, and `read-only`
+  refuses them. OpenCode rules and an `effect: "deny"` still apply.
 - **A plan, then a commit.** `plan_export` writes nothing and names the exact file; `export` takes only the plan id.
 - **Personal by default.** Both recording sources are private, the only action writes a local file, and nothing is
   shared or sent to another person.
@@ -95,7 +96,7 @@ The host chooses an available account method and verifies the selected account a
 
 ```sh
 # Install the plugin at the beta release tag.
-opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/plaud-plugin#v0.0.10
 
 # Open OpenCode, run /mcps, choose plaud and sign in, then ask:
 # "Export the transcript of my latest Plaud recording."
@@ -103,7 +104,7 @@ opencode
 ```
 
 The export lands in `~/Plaud/transcript/` unless [`exportRoots`](docs/configuration.md) says otherwise.
-`v0.0.9` is a release for OpenCode `2.6.7`; other releases start and report untested status, refusing only
+`v0.0.10` is a release for OpenCode `2.6.7`; other releases start and report untested status, refusing only
 when a required API is missing. `allowUntestedHost` is accepted and has no effect.
 
 ## Documentation
@@ -210,8 +211,8 @@ contract pin; [Testing](docs/development/testing.md) has the projects.
 
 A release is an annotated tag `v<version>` on a green commit of `master`, which starts `release.yml`. It checks that the
 tag is on `master` and matches `package.json`, and creates the GitHub Release with the packed tarball, the conformance
-report and `SHA256SUMS`. `v0.0.9` is a release for OpenCode 2.6.7; a consumer pins
-`github:we-the-rebel-alliance/plaud-plugin#v0.0.9`. See [Release](docs/development/release.md).
+report and `SHA256SUMS`. `v0.0.10` is a release for OpenCode 2.6.7; a consumer pins
+`github:we-the-rebel-alliance/plaud-plugin#v0.0.10`. See [Release](docs/development/release.md).
 
 ## Licence
 

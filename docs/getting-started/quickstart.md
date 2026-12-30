@@ -26,7 +26,7 @@ An export is two calls. `plan_export` names the exact file and writes nothing; `
 const plan = await tools.plaud.plan_export({ recordingId: first.id, kind: "transcript" })
 console.log(plan.output.account, plan.output.path) // default /home/you/Plaud/transcript/<recordingId>.transaction.md
 
-// 2. Commit the plan it answered. It asks for confirmation first, then writes one file and answers its path, size and SHA-256.
+// 2. Commit the plan it answered. At ask-changes it asks for confirmation first; then it writes one file and answers its path, size and SHA-256.
 const written = await tools.plaud.export({ planId: plan.planId })
 console.log(written.output) // { path, bytes, sha256 }
 ```
