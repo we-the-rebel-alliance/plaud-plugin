@@ -3,6 +3,8 @@
  * two-account loopback fake:
  * - two aliases with similarly titled recordings show the exact account, recording id and destination, and a declined
  *   export writes nothing and downloads nothing;
+ * - the actual RPC door refuses an asked export and accounts_remove and an explicit deny with PERMISSION_DENIED and no
+ *   provider calls, file effects or alias changes;
  * - an approved export replayed across a restart keeps one intact output with the same receipt;
  * - accounts_remove asks, a cancelled removal keeps the alias, and a removed alias is refused and never falls through;
  * - a recordings cursor resumes across a restart and overlapping same-start pages without skipped or moved ids.
@@ -11,6 +13,7 @@ import { createHash } from "node:crypto"
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Rpc } from "@opencode/plugin/rpc"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { startHost, type Harness } from "./harness.js"
 
@@ -19,6 +22,40 @@ const FILES = (dir: string): string[] =>
   existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)).sort() : []
 const SHA = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex")
 const MODE = (path: string) => statSync(path).mode & 0o777
+
+type RpcCall = (input: { readonly sessionID: string; readonly input: unknown }, options: { readonly location: unknown }) => Promise<unknown>
+type RpcOutcome = { readonly ok: true; readonly answer: Record<string, unknown> } | { readonly ok: false; readonly code: string; readonly message: string }
+const RpcClient = Rpc.define({
+  id: "plaud",
+  methods: {
+    plan_export: { input: { type: "object" }, output: { type: "object" } },
+    export: { input: { type: "object" }, output: { type: "object" } },
+    accounts_remove: { input: { type: "object" }, output: { type: "object" } },
+  },
+  events: {},
+})
+const rpcClient = (host: Harness) => (host.opencode as unknown as { rpc: (definition: unknown) => Record<string, RpcCall> }).rpc(RpcClient)
+
+async function rpcCall(host: Harness, method: string, input: unknown, sessionID: string): Promise<RpcOutcome> {
+  const fn = rpcClient(host)[method]
+  if (fn === undefined) throw new Error(`the host has no RPC method ${method}`)
+  try {
+    return { ok: true, answer: ((await fn({ sessionID, input }, { location: host.location })) ?? {}) as Record<string, unknown> }
+  } catch (error) {
+    const held = error as { readonly message?: unknown; readonly data?: unknown; readonly code?: unknown }
+    const data = typeof held?.data === "object" && held.data !== null ? (held.data as Record<string, unknown>) : {}
+    const parts = [held?.message, data["message"], data["next"], String(error)].filter((part): part is string => typeof part === "string")
+    const message = parts.join(" ")
+    const code = typeof data["code"] === "string" ? data["code"] : typeof held?.code === "string" ? held.code : (/(?:^|\s)([A-Z][A-Z0-9_]+):/.exec(message)?.[1] ?? "UNAVAILABLE")
+    return { ok: false, code, message }
+  }
+}
+
+async function accountAliases(host: Harness, sessionID: string): Promise<string[]> {
+  const listed = (await host.call(sessionID, "plaud_accounts_list", {}, "build")) as { ok: true; result: { output: { accounts: { account: string }[] } } }
+  expect(listed).toMatchObject({ ok: true })
+  return listed.result.output.accounts.map((entry) => entry.account).sort()
+}
 
 /** Two similarly titled synthetic recordings, old enough for the recordings source's settle window. */
 const RECORDINGS = [
@@ -89,6 +126,40 @@ describe("release probes on the built plugin", () => {
     expect(host.fake.calls.length).toBe(callsAfterPlan)
   })
 
+  it("refuses export over the actual RPC door on a rejected ask and an explicit deny, with no provider call or file", async () => {
+    const destination = join(host.exportRoot, "rpc-declined", "rec-2.md")
+    const filesBefore = FILES(host.exportRoot)
+    const planSession = await host.session()
+    const planned = await rpcCall(host, "plan_export", { account: "work", recordingId: "rec-2", kind: "note", destination }, planSession)
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) return
+    expect(planned.answer["output"]).toEqual({ account: "work", recordingId: "rec-2", kind: "note", path: destination, overwrite: false })
+    expect(planned.answer["changes"]).toEqual([`Write ${destination} for Plaud account work.`])
+    const planId = planned.answer["planId"]
+    expect(typeof planId).toBe("string")
+    if (typeof planId !== "string") return
+
+    const callsBefore = host.fake.calls.length
+    const downloadsBefore = host.fake.downloads.length
+    const rejectSession = await host.session()
+    const asking = rpcCall(host, "export", { planId }, rejectSession)
+    const ask = await host.asked(rejectSession)
+    expect(ask).toMatchObject(EXPORT)
+    await host.opencode.permission.reply({ sessionID: rejectSession, requestID: ask.id, decision: "reject" })
+    expect(await asking).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
+    expect(await host.pending(rejectSession)).toBe(0)
+    expect(host.fake.calls.length).toBe(callsBefore)
+    expect(host.fake.downloads.length).toBe(downloadsBefore)
+    expect(FILES(host.exportRoot)).toEqual(filesBefore)
+
+    const denySession = (await host.opencode.sessions.create({ agent: "build", location: host.location, permissions: [{ action: "plaud.export", resource: "*", effect: "deny" }] })).id
+    expect(await rpcCall(host, "export", { planId }, denySession)).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
+    expect(await host.pending(denySession)).toBe(0)
+    expect(host.fake.calls.length).toBe(callsBefore)
+    expect(host.fake.downloads.length).toBe(downloadsBefore)
+    expect(FILES(host.exportRoot)).toEqual(filesBefore)
+  })
+
   it("asks before accounts_remove, keeps the alias when cancelled, and revokes it without fallthrough to another account", async () => {
     const sessionID = await host.session()
     const adding = host.call(sessionID, "plaud_accounts_add", { label: "Temporary" }, "build")
@@ -107,6 +178,31 @@ describe("release probes on the built plugin", () => {
       result: { output: { planId: string; output: { account: string; recordingId: string; path: string } } }
     }
     expect(planned.result.output.output).toEqual({ account: alias, recordingId: "rec-2", kind: "note", path: destination, overwrite: false })
+
+    const filesBeforeRpc = FILES(host.exportRoot)
+    const callsBeforeRpc = host.fake.calls.length
+    const downloadsBeforeRpc = host.fake.downloads.length
+    const aliasesBeforeRpc = await accountAliases(host, sessionID)
+    expect(aliasesBeforeRpc).toContain(alias)
+    const rejectRemoveSession = await host.session()
+    const rejectingRemove = rpcCall(host, "accounts_remove", { alias }, rejectRemoveSession)
+    const rejectRemoveAsk = await host.asked(rejectRemoveSession)
+    expect(rejectRemoveAsk.action).toBe("plaud.accounts_remove")
+    await host.opencode.permission.reply({ sessionID: rejectRemoveSession, requestID: rejectRemoveAsk.id, decision: "reject" })
+    expect(await rejectingRemove).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
+    expect(await host.pending(rejectRemoveSession)).toBe(0)
+    expect(await accountAliases(host, sessionID)).toEqual(aliasesBeforeRpc)
+    expect(host.fake.calls.length).toBe(callsBeforeRpc)
+    expect(host.fake.downloads.length).toBe(downloadsBeforeRpc)
+    expect(FILES(host.exportRoot)).toEqual(filesBeforeRpc)
+
+    const denyRemoveSession = (await host.opencode.sessions.create({ agent: "build", location: host.location, permissions: [{ action: "plaud.accounts_remove", resource: "*", effect: "deny" }] })).id
+    expect(await rpcCall(host, "accounts_remove", { alias }, denyRemoveSession)).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
+    expect(await host.pending(denyRemoveSession)).toBe(0)
+    expect(await accountAliases(host, sessionID)).toEqual(aliasesBeforeRpc)
+    expect(host.fake.calls.length).toBe(callsBeforeRpc)
+    expect(host.fake.downloads.length).toBe(downloadsBeforeRpc)
+    expect(FILES(host.exportRoot)).toEqual(filesBeforeRpc)
 
     const filesBefore = FILES(host.exportRoot)
     const cancelling = host.call(sessionID, "plaud_accounts_remove", { alias }, "build")

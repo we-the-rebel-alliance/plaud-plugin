@@ -41,9 +41,10 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
 `test/host/` boots a real embedded OpenCode 2.6.7 host on a loopback fake Plaud and loads the built plugin in it. It
 covers the tool list and the one namespace, the three doors, the access levels, Code Mode, the export's approvals and
 the `external_directory` gate, the skills and the pass-through tools. `test/host/release-probes.test.ts` also proves a
-declined export writes and downloads nothing, an approved export replays across a restart with one intact output,
-account removal asks and cancels before revocation, and a recordings cursor resumes across a restart. It reads `dist/`,
-so run `npm run bundle` first, as `npm run check` does.
+declined export writes and downloads nothing, the actual RPC door refuses an asked export or account removal and an
+explicit deny with `PERMISSION_DENIED` and no effects, an approved export replays across a restart with one intact
+output, account removal asks and cancels before revocation, and a recordings cursor resumes across a restart. It reads
+`dist/`, so run `npm run bundle` first, as `npm run check` does.
 
 ## The pack suite
 
