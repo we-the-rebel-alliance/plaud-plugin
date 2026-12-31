@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import type { OpenCodeClient } from "@opencode/client"
-import { startFakePlaud, type FakePlaud } from "../fixtures/fake-plaud.js"
+import { startFakePlaud, type FakePlaud, type FakePlaudOptions } from "../fixtures/fake-plaud.js"
 import { createProbe } from "./probe.js"
 import { network, WORKER_ROOT } from "./setup.js"
 
@@ -38,6 +38,10 @@ interface HostOptions {
   readonly config?: Record<string, unknown> | ((fake: FakePlaud) => Record<string, unknown>)
   /** Extra test plugins beside the probe, such as a policy plugin. */
   readonly plugins?: readonly import("@opencode/plugin").Plugin.Plugin[]
+  /** The recordings the loopback fake serves. */
+  readonly fake?: FakePlaudOptions
+  /** An existing fixture root to reopen across a restart; the caller removes it. */
+  readonly root?: string
 }
 
 /** A tool call's outcome as the calling tool sees it. */
@@ -79,7 +83,7 @@ export interface Harness {
  */
 function trustedLoader(root: string): string {
   const dir = join(root, "trusted-loader")
-  mkdirSync(dir)
+  mkdirSync(dir, { recursive: true })
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify({ name: "plaud-host-trusted-loader", version: "0.0.0", private: true, type: "module", exports: { "./server": "./index.mjs" } }),
@@ -187,13 +191,14 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 export async function startHost(input: HostOptions = {}): Promise<Harness> {
   if (Number(process.versions.node.split(".")[0]) < 24) throw new Error(`the host suite needs Node 24 or later, not ${process.version}`)
   const { version: sdkVersion, root: sdkRoot } = await loadSdk()
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "plaud-host-")))
+  const ownRoot = input.root === undefined
+  const root = input.root === undefined ? realpathSync(mkdtempSync(join(tmpdir(), "plaud-host-"))) : realpathSync(input.root)
   const work = join(root, "work")
   const exportRoot = join(root, "exports")
-  mkdirSync(work)
-  mkdirSync(join(root, "config"))
+  mkdirSync(work, { recursive: true })
+  mkdirSync(join(root, "config"), { recursive: true })
 
-  const fake = await startFakePlaud()
+  const fake = await startFakePlaud(input.fake)
   const revoke = network.allow(fake.origin)
   const deniedBefore = network.denied.length
   const probe = createProbe()
@@ -220,7 +225,7 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
   } catch (error) {
     await fake.close()
     revoke()
-    rmSync(root, { recursive: true, force: true })
+    if (ownRoot) rmSync(root, { recursive: true, force: true })
     throw error
   }
 
@@ -312,7 +317,7 @@ export async function startHost(input: HostOptions = {}): Promise<Harness> {
       } finally {
         await fake.close()
         revoke()
-        rmSync(root, { recursive: true, force: true })
+        if (ownRoot) rmSync(root, { recursive: true, force: true })
       }
       const denied = network.denied.slice(deniedBefore)
       if (denied.length > 0) throw new Error(`the host tried to reach ${[...new Set(denied)].join(", ")}, not only the fake`)
