@@ -180,18 +180,27 @@ describe("export replay and cursor persistence across a restart", () => {
       const destination = join(root, "exports", "replayed", "rec-2.md")
       const firstHost = await startHost({ root, options: OPTIONS, config: CONFIG, fake: { recordings: RECORDINGS } })
       let planId: string
+      let expectedNote: string
+      let expectedBytes: Buffer
+      let expectedHash: string
       let filesBefore: string[]
-      let contentBefore: Buffer
-      let hashBefore: string
       try {
         await ready(firstHost, ["work", "personal"])
         const sessionID = await firstHost.session()
         const planned = (await firstHost.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-2", kind: "note", destination }, "build")) as {
           ok: true
-          result: { output: { planId: string; output: { path: string } } }
+          result: { output: { planId: string; output: { account: string; recordingId: string; kind: string; path: string; overwrite: boolean }; changes: string[] } }
         }
-        expect(planned.result.output.output.path).toBe(destination)
+        expect(planned.result.output.output).toEqual({
+          account: "work",
+          recordingId: "rec-2",
+          kind: "note",
+          path: destination,
+          overwrite: false,
+        })
+        expect(planned.result.output.changes).toEqual([`Write ${destination} for Plaud account work.`])
         planId = planned.result.output.planId
+        const started = Date.now()
         const running = firstHost.call(sessionID, "plaud_export", { planId }, "build")
         const ask = await firstHost.asked(sessionID)
         expect(ask).toMatchObject(EXPORT)
@@ -199,11 +208,40 @@ describe("export replay and cursor persistence across a restart", () => {
         // The first response is received here only to confirm completion, then dropped: the client keeps the planId
         // and the independently read file, as if the response was lost.
         expect(await running).toMatchObject({ ok: true })
+        const finished = Date.now()
         expect(MODE(destination)).toBe(0o600)
         filesBefore = FILES(join(root, "exports"))
         expect(filesBefore).toEqual([destination])
-        contentBefore = readFileSync(destination)
-        hashBefore = SHA(destination)
+
+        const textBefore = readFileSync(destination, "utf8")
+        expect(textBefore.startsWith('---\nrecording_id: "rec-2"\nname: "Weekly sync"\ndate: 2026-11-02\nduration_ms: 63500\nkind: note\nexported_at: ')).toBe(true)
+        const exportedAt = /^---\nrecording_id: "rec-2"\nname: "Weekly sync"\ndate: 2026-11-02\nduration_ms: 63500\nkind: note\nexported_at: ([^\n]+)\n---\n/.exec(textBefore)?.[1]
+        expect(exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+        const exportedTime = Date.parse(exportedAt ?? "")
+        expect(exportedTime).toBeGreaterThanOrEqual(started - 1_000)
+        expect(exportedTime).toBeLessThanOrEqual(finished + 1_000)
+        expectedNote = [
+          "---",
+          'recording_id: "rec-2"',
+          'name: "Weekly sync"',
+          "date: 2026-11-02",
+          "duration_ms: 63500",
+          "kind: note",
+          `exported_at: ${exportedAt}`,
+          "---",
+          "",
+          "# Note",
+          "",
+          "## Summary",
+          "",
+          "- Ship on Friday.",
+        ].join("\n")
+        expectedNote += "\n"
+        expect(textBefore).toBe(expectedNote)
+        expectedBytes = Buffer.from(expectedNote, "utf8")
+        expectedHash = createHash("sha256").update(expectedBytes).digest("hex")
+        expect(SHA(destination)).toBe(expectedHash)
+        expect(statSync(destination).size).toBe(expectedBytes.length)
       } finally {
         await firstHost.close()
       }
@@ -219,16 +257,20 @@ describe("export replay and cursor persistence across a restart", () => {
         const replayed = await replaying
         expect(replayed).toMatchObject({
           ok: true,
-          result: { output: { output: { path: destination, bytes: contentBefore.length, sha256: hashBefore } } },
+          result: { output: { output: { path: destination, bytes: expectedBytes.length, sha256: expectedHash } } },
         })
         expect(restarted.fake.calls).toEqual([])
         expect(restarted.fake.downloads).toEqual([])
         const filesAfter = FILES(join(root, "exports"))
         expect(filesAfter).toEqual(filesBefore)
         expect(filesAfter).toEqual([destination])
-        expect(readFileSync(destination).equals(contentBefore)).toBe(true)
-        expect(SHA(destination)).toBe(hashBefore)
-        expect(readFileSync(destination).length).toBe(contentBefore.length)
+        expect(filesAfter).toHaveLength(1)
+        const textAfter = readFileSync(destination, "utf8")
+        expect(textAfter).toBe(expectedNote)
+        expect(Buffer.from(textAfter, "utf8").equals(expectedBytes)).toBe(true)
+        expect(SHA(destination)).toBe(expectedHash)
+        expect(statSync(destination).size).toBe(expectedBytes.length)
+        expect(MODE(destination)).toBe(0o600)
 
         const fresh = (await restarted.call(sessionID, "plaud_plan_export", { account: "work", recordingId: "rec-2", kind: "note", destination }, "build")) as {
           ok: true
@@ -239,7 +281,7 @@ describe("export replay and cursor persistence across a restart", () => {
         await restarted.opencode.permission.reply({ sessionID, requestID: rerunAsk.id, decision: "once" })
         expect(await rerun).toMatchObject({ ok: false, error: expect.stringContaining("INPUT_INVALID") })
         expect(FILES(join(root, "exports"))).toEqual([destination])
-        expect(readFileSync(destination).equals(contentBefore)).toBe(true)
+        expect(readFileSync(destination, "utf8")).toBe(expectedNote)
       } finally {
         await restarted.close()
       }
