@@ -32,6 +32,10 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
   on. If OpenCode changes its matcher, this test fails; the fix is in the plugin, never in the expectation.
 - `test/fixture.test.ts` replays `fixtures/conformance.json` through the handlers, so a changed answer fails the test
   instead of drifting from the recording.
+- `test/conformance-fixture.test.ts` proves the programmatic fixture in `test/conformance/synthetic-fixture.ts`:
+  trusted fixture identity, two synthetic aliases, opt-in newer-kit `options` and `mcpStatus` values, exact adapter
+  answers for all five raw MCP tools, read-only effect counts, complete state validation, strict alias and server
+  routing, malformed-call rejection and deterministic ask answers.
 - `test/unit/` holds the repository's own gate: the brand guard and its self-test, the lockfile floors, the bundled
   notices, the dead-code sweep and the repository style (the README, the docs site, the CI workflows and the legacy
   words).
@@ -45,6 +49,52 @@ declined export writes and downloads nothing, the actual RPC door refuses an ask
 explicit deny with `PERMISSION_DENIED` and no effects, an approved export replays across a restart with one intact
 output, account removal asks and cancels before revocation, and a recordings cursor resumes across a restart. It reads
 `dist/`, so run `npm run bundle` first, as `npm run check` does.
+
+`test/host/conformance-fixture.test.ts` uses `test/host/registration-harness.ts` and `test/support/packed-plugin.ts`
+to pack the current checkout, extract the tarball into a disposable directory, check the extracted `dist/index.js`
+bytes against the repository entry, and drive the plugin's real registered RPC and tool callbacks through the
+contract's public `createHostRegistration` with a disposable SQLite journal. The harness supplies the fixture adapter
+as the five raw MCP tool executors per alias, a connected MCP list, in-memory storage, permission rules with evaluate
+hooks and explicit asks, and quiet skills. There is no embedded SDK, model turn, network request or sign-in. The tests
+cover:
+
+- export planning for the work and personal aliases without a recording read or file write, a declined ask with zero
+  provider attempts and no file, an approved ask writing one exact path, content, mode and hash, plan replay with zero
+  second provider attempts and unchanged file inode and bytes, and a wrong-account commit refused with nothing written;
+- all five raw MCP tools with exact attempted calls, arguments and order, note and transcript exports with independent
+  file contents and paths, and only those files left in the disposable export root;
+- `plaud.recordings` returning two distinguishable nonempty pages, continuation across a fresh harness instance,
+  wrong-alias and wrong-owner cursor refusal with no list read, personal isolation and no lost recording ids;
+- host-local `accounts_list`, `accounts_add` and `accounts_remove`: declined asks change nothing, approved add and
+  remove change the complete alias list and MCP servers while sibling entries stay identical, removed and static or
+  unknown removals are refused without fallthrough, and no provider call or provider effect is fabricated for those
+  local changes.
+
+The historical unproven paths map to these focused proofs: `cursor-persistence` for `capabilities.methods.events_list`
+(`plaud.recordings`), `rpc-confirmation` for `capabilities.methods.accounts_remove` with the fixture's valid
+`accounts_add` and `accounts_remove` input pair, `rpc-confirmation` for `capabilities.methods.export` through
+`plan_export` and the approved or declined local write, and `replay-safe` for `capabilities.methods.export` through
+plan replay. The fixture declares `expectedEffects: {}` because Plaud has no provider mutation: the export is a local
+file write and dynamic accounts are host-local state, so no generic provider mutation or state transition is invented
+for them.
+
+Remaining limitations:
+
+- These are direct tests and faithful public registration harness tests, not a generic `runConformance` or CLI
+  conformance run, and they do not claim release qualification. Pinned contract v0.8.3 does not pass controlled
+  fixture options or MCP statuses into its worker, does not expose the mock MCP tools through the plugin's
+  `ctx.tool.list()` boundary, and its generic effect checks expect a provider state transition for commits and direct
+  mutations. The generic checks `T1.synthetic-fixture`, `T1.cursor-persistence`, `T1.effect-plan`, `T1.effect-refusal`,
+  `T1.effect-approved`, `T1.effect-replay`, `T1.effect-uncertain`, `T1.accounts`, `T1.accounts.dynamicProfile` and the
+  related `T1.rpc-confirmation` and `T1.replay-safe` probes still need shared host support for fixture tool executors,
+  controlled status and local-only effects. Proving Plaud's local export and host-local account mutations through the
+  generic worker needs that shared host support rather than a fabricated provider effect.
+- The newer-kit `options` and `mcpStatus` controls are accepted only when a caller opts in; the pinned v0.8.3 factory
+  ignores them, and the direct host harness emulates connected MCP status without dialing a real server or completing
+  a sign-in.
+- The packed entry test checks the current checkout tarball against the committed `dist/`, not a released archive.
+  Audio download bytes are covered directly by the fixture `fetch` adapter; the host tests export note and transcript
+  files without a loopback audio server or real signed link.
 
 ## The pack suite
 

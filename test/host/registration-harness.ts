@@ -1,0 +1,506 @@
+/**
+ * A faithful public registration harness around the plugin's real `setup(context, hostRegister)` callback.
+ *
+ * It loads the extracted packed entry, wires the contract's public `createHostRegistration` with a disposable SQLite
+ * execution journal, and implements the OpenCode plugin context doors the plugin and the contract use: MCP server
+ * transforms and status, integration connections, in-memory storage, agent and session permission rules with evaluate
+ * hooks and explicit asks, registered tools, RPC handlers and quiet skills. Every raw Plaud MCP tool executor delegates
+ * to the programmatic fixture adapter and records its exact attempt before dispatch. No embedded SDK, model or network
+ * is involved.
+ */
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
+import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
+import { evaluate } from "@we-the-rebel-alliance/plugin-contract/access"
+import { createHostExecution, openExecutionJournal } from "@we-the-rebel-alliance/plugin-contract/execution"
+import { createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { SyntheticEffectInput } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import type { Plugin } from "@opencode/plugin"
+import { callPlaudMcp } from "../conformance/synthetic-fixture.js"
+import { serverName } from "../../src/provider/client.js"
+
+const ALIASES = ["work", "personal"] as const
+const TOOL_NAMES = ["get_current_user", "list_files", "get_file", "get_note", "get_transcript"] as const
+const CREDENTIALS: Readonly<Record<string, string>> = {
+  work: "synthetic-plaud-work",
+  personal: "synthetic-plaud-personal",
+}
+
+type Decision = "approve" | "deny"
+
+interface SessionRecord {
+  readonly agent: string
+  readonly permissions: readonly PermissionRule[]
+}
+
+interface RegisteredTool {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+  readonly options?: { readonly namespace?: string; readonly permission?: string; readonly codemode?: boolean | object }
+  readonly execute: (input: unknown, call: unknown) => Promise<unknown>
+}
+
+interface RpcCallContext {
+  readonly signal: AbortSignal
+  error(type: string, message: string, data: unknown): Error
+}
+
+type RpcHandler = (raw: unknown, call: RpcCallContext) => Promise<unknown>
+
+interface AskRecord {
+  readonly action: string
+  readonly resources: readonly string[]
+  readonly decision: Decision
+  readonly metadata?: Readonly<Record<string, unknown>>
+  readonly source?: unknown
+}
+
+interface AttemptRecord {
+  readonly account: string
+  readonly server: string
+  readonly tool: string
+  readonly arguments: Readonly<Record<string, unknown>>
+  ok: boolean
+  error?: string
+}
+
+export type RpcResult =
+  | { readonly ok: true; readonly answer: Record<string, unknown> }
+  | { readonly ok: false; readonly code: string; readonly message: string }
+
+type ToolResult = { readonly ok: true; readonly output: unknown } | { readonly ok: false; readonly code: string; readonly message: string }
+
+export interface RegistrationHarness {
+  readonly root: string
+  readonly exportRoot: string
+  readonly asks: readonly AskRecord[]
+  readonly attempts: readonly AttemptRecord[]
+  readonly effects: readonly SyntheticEffectInput[]
+  readonly mcpServers: () => readonly string[]
+  readonly rpcMethods: () => readonly string[]
+  readonly toolIds: () => readonly string[]
+  readonly skillIds: () => readonly string[]
+  session(permissions?: readonly PermissionRule[]): string
+  rpc(method: string, input: unknown, sessionID: string): Promise<RpcResult>
+  tool(id: string, input: unknown, sessionID: string): Promise<ToolResult>
+  close(): Promise<void>
+}
+
+interface RegistrationHarnessOptions {
+  readonly entryUrl: string
+  readonly root: string
+  readonly state: Record<string, unknown>
+  readonly access?: "ask-changes" | "all" | "read-only"
+  readonly ask?: (ask: { readonly action: string; readonly resources: readonly string[]; readonly metadata?: Readonly<Record<string, unknown>>; readonly source?: unknown }) => Decision | Promise<Decision>
+}
+
+const codeOf = (message: string): string => /^([A-Z][A-Z0-9_]*):/.exec(message)?.[1] ?? "UNAVAILABLE"
+
+export async function startRegistrationHarness(options: RegistrationHarnessOptions): Promise<RegistrationHarness> {
+  const { root, state } = options
+  const exportRoot = join(root, "exports")
+  mkdirSync(exportRoot, { recursive: true })
+  const aliases = ALIASES.filter((alias) => Object.hasOwn((state["accounts"] as Record<string, unknown> | undefined) ?? {}, alias))
+  const activeAliases = aliases.length > 0 ? aliases : [...ALIASES]
+  const pluginOptions = {
+    access: options.access ?? "ask-changes",
+    accounts: Object.fromEntries(activeAliases.map((alias) => [alias, {}])),
+    url: "https://mcp.plaud.test/mcp",
+    exportRoots: [exportRoot],
+  }
+
+  const journal = openExecutionJournal({ path: join(root, "execution.sqlite") })
+  const hostExecution = createHostExecution({
+    journal,
+    authorize(request) {
+      return {
+        operationId: `op:plaud-fixture:${request.method}:${request.planId ?? request.account}`,
+        package: request.package,
+        principal: { actor: { kind: "agent", id: "build" }, onBehalfOf: { kind: "person", id: "acct_plaud_fixture" } },
+        credential: `credential:${request.account}`,
+        policyVersion: "policy:plaud-fixture:1",
+        authority: { grantRev: 1, scope: "fixture" },
+        authorityExpiresAt: 4_102_444_800_000,
+        targets: { package: request.package, plugin: request.plugin, account: request.account, resource: request.action ?? "plugin" },
+      }
+    },
+  })
+  const hostRegistration = createHostRegistration({
+    execution: hostExecution,
+    authenticateInvocation(request) {
+      return { sessionID: request.claimedSessionID, agent: "build", consumer: "build", messageID: "msg_plaud_fixture_rpc" }
+    },
+  })
+
+  const asks: AskRecord[] = []
+  const attempts: AttemptRecord[] = []
+  const effects: SyntheticEffectInput[] = []
+  const agents = new Map<string, { id: string; permissions: PermissionRule[] }>([
+    ["build", { id: "build", permissions: [{ action: "external_directory", resource: "*", effect: "allow" }] }],
+  ])
+  const sessions = new Map<string, SessionRecord>()
+  let nextSession = 0
+  const tools = new Map<string, RegisteredTool>()
+  const mcpServers = new Map<string, Record<string, unknown>>()
+  const skills = new Map<string, unknown>()
+  const evaluators: ((event: Record<string, unknown>) => void | Promise<void>)[] = []
+  const storage = new Map<string, unknown>()
+  let rpcDefinition: { readonly id: string; readonly methods?: Record<string, unknown> } | undefined
+  let rpcHandlers: Record<string, RpcHandler> = {}
+  let currentNamespace = "plaud"
+
+  const recordEffect = (input: SyntheticEffectInput): void => {
+    effects.push(input)
+  }
+
+  for (const alias of activeAliases) {
+    const server = serverName(alias)
+    for (const tool of TOOL_NAMES) {
+      const id = `${server}_${tool}`
+      tools.set(id, {
+        id,
+        name: tool,
+        description: `Fixture ${tool}`,
+        options: { namespace: server },
+        async execute(input, call) {
+          const args = structuredClone((input ?? {}) as Record<string, unknown>)
+          const attempt: AttemptRecord = { account: alias, server, tool, arguments: args, ok: false }
+          attempts.push(attempt)
+          try {
+            const output = await callPlaudMcp(
+              { server, account: alias, tool, arguments: args },
+              {
+                state,
+                method: (call as { readonly permission?: string } | undefined)?.permission,
+                account: alias,
+                credentials: CREDENTIALS,
+                recordEffect,
+              },
+            )
+            attempt.ok = true
+            return { output, content: JSON.stringify(output) }
+          } catch (error) {
+            attempt.error = error instanceof Error ? error.message : String(error)
+            throw error
+          }
+        },
+      })
+    }
+  }
+
+  const context = {
+    app: { version: "2.6.7" },
+    options: pluginOptions,
+    location: { directory: root, project: { directory: root } },
+    storage: {
+      async get(key: string) {
+        const value = storage.get(key)
+        return value === undefined ? undefined : structuredClone(value)
+      },
+      async set(key: string, value: unknown) {
+        storage.set(key, structuredClone(value))
+      },
+    },
+    agent: {
+      async list() {
+        return { data: [...agents.values()] }
+      },
+      async get(input: { readonly agentID: string }) {
+        const agent = agents.get(input.agentID)
+        if (agent === undefined) throw new Error(`Agent not found: ${input.agentID}`)
+        return { data: { permissions: [...agent.permissions] } }
+      },
+      async transform(callback: (editor: {
+        list(): readonly { id: string; permissions: PermissionRule[] }[]
+        update(id: string, update: (agent: { id: string; permissions: PermissionRule[] }) => void): void
+      }) => void) {
+        callback({
+          list: () => [...agents.values()],
+          update(id, update) {
+            const agent = agents.get(id)
+            if (agent !== undefined) update(agent)
+          },
+        })
+        return { dispose: async () => undefined }
+      },
+    },
+    tool: {
+      async list() {
+        return [...tools.values()]
+      },
+      async transform(callback: (editor: {
+        namespace(value: { name: string; description?: string }): void
+        add(registration: {
+          name: string
+          description?: string
+          options?: { namespace?: string; permission?: string; codemode?: boolean | object }
+          execute: (input: unknown, call: unknown) => Promise<unknown>
+        }): void
+        list(): readonly RegisteredTool[]
+        update(id: string, update: (tool: RegisteredTool) => void): void
+        remove?(id: string): void
+      }) => void) {
+        callback({
+          namespace(value) {
+            currentNamespace = value.name
+          },
+          add(registration) {
+            const namespace = registration.options?.namespace ?? currentNamespace
+            const id = `${namespace}_${registration.name}`
+            tools.set(id, {
+              id,
+              name: registration.name,
+              ...(registration.description === undefined ? {} : { description: registration.description }),
+              ...(registration.options === undefined ? {} : { options: registration.options }),
+              execute: registration.execute,
+            })
+          },
+          list: () => [...tools.values()],
+          update(id, update) {
+            const existing = tools.get(id)
+            if (existing === undefined) return
+            const copy: { -readonly [K in keyof RegisteredTool]: RegisteredTool[K] } = { ...existing }
+            update(copy)
+            tools.set(id, copy)
+          },
+          remove(id) {
+            tools.delete(id)
+          },
+        })
+        return { dispose: async () => undefined }
+      },
+    },
+    skill: {
+      async transform(callback: (editor: { add(skill: { id: string }): void }) => void) {
+        callback({
+          add(skill) {
+            skills.set(skill.id, skill)
+          },
+        })
+        return { dispose: async () => undefined }
+      },
+    },
+    integration: {
+      async transform(callback: (editor: Record<string, unknown>) => void) {
+        callback({})
+        return { dispose: async () => undefined }
+      },
+      async reload() {
+        return undefined
+      },
+      async list() {
+        return { data: [] }
+      },
+      connection: {
+        async active(integrationID: string) {
+          if (!mcpServers.has(integrationID)) return undefined
+          return { type: "credential", id: `fixture-credential-${integrationID}`, label: `Fixture ${integrationID}` }
+        },
+        async resolve() {
+          return undefined
+        },
+        async status() {
+          return undefined
+        },
+      },
+    },
+    mcp: {
+      async transform(callback: (editor: {
+        get(name: string): Record<string, unknown> | undefined
+        set(name: string, config: Record<string, unknown>): void
+        remove(name: string): void
+        update(name: string, update: (config: Record<string, unknown>) => void): void
+        list(): readonly [string, Record<string, unknown>][]
+      }) => void) {
+        callback({
+          get: (name) => mcpServers.get(name),
+          set: (name, config) => {
+            mcpServers.set(name, structuredClone(config))
+          },
+          remove: (name) => {
+            mcpServers.delete(name)
+          },
+          update: (name, update) => {
+            const existing = mcpServers.get(name)
+            if (existing === undefined) return
+            const copy = structuredClone(existing)
+            update(copy)
+            mcpServers.set(name, copy)
+          },
+          list: () => [...mcpServers.entries()],
+        })
+        return { dispose: async () => undefined }
+      },
+      async reload() {
+        return undefined
+      },
+      async list() {
+        return {
+          location: { directory: root },
+          data: [...mcpServers.keys()].map((name) => ({
+            name,
+            status: { status: "connected" },
+            integrationID: name,
+            config: mcpServers.get(name),
+          })),
+        }
+      },
+    },
+    session: {
+      async get(input: { readonly sessionID: string }) {
+        const session = sessions.get(input.sessionID)
+        if (session === undefined) throw new Error(`Session not found: ${input.sessionID}`)
+        return { agent: session.agent, permissions: [...session.permissions] }
+      },
+    },
+    permission: {
+      async hook(eventName: string, callback: (event: Record<string, unknown>) => void | Promise<void>) {
+        if (eventName === "evaluate") evaluators.push(callback)
+        return {
+          dispose: async () => {
+            const index = evaluators.indexOf(callback)
+            if (index >= 0) evaluators.splice(index, 1)
+          },
+        }
+      },
+      async assert(input: {
+        readonly sessionID: string
+        readonly agent?: string
+        readonly action: string
+        readonly resources: readonly string[]
+        readonly metadata?: Readonly<Record<string, unknown>>
+        readonly source?: unknown
+      }) {
+        const session = sessions.get(input.sessionID)
+        if (session === undefined) throw new Error("Permission denied: unknown session")
+        const agent = agents.get(input.agent ?? session.agent)
+        if (agent === undefined) throw new Error(`Permission denied: unknown agent ${input.agent ?? session.agent}`)
+        const rules = [...agent.permissions, ...session.permissions]
+        let effect = "allow"
+        for (const resource of input.resources.length === 0 ? ["*"] : input.resources) {
+          const resourceEffect = evaluate(rules, input.action, resource)
+          if (resourceEffect === "deny") effect = "deny"
+          else if (resourceEffect === "ask" && effect !== "deny") effect = "ask"
+        }
+        const event: Record<string, unknown> = {
+          action: input.action,
+          resources: [...input.resources],
+          effect,
+          sessionID: input.sessionID,
+          agent: input.agent ?? session.agent,
+          ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+          ...(input.source === undefined ? {} : { source: input.source }),
+        }
+        for (const hook of evaluators) await hook(event)
+        effect = String(event["effect"])
+        if (effect === "ask") {
+          const decision = await (options.ask?.({
+            action: input.action,
+            resources: input.resources,
+            metadata: input.metadata,
+            source: input.source,
+          }) ?? "approve")
+          asks.push({
+            action: input.action,
+            resources: [...input.resources],
+            decision,
+            ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+            ...(input.source === undefined ? {} : { source: input.source }),
+          })
+          if (decision !== "approve") throw new Error(`Permission denied: ${input.action}`)
+          return
+        }
+        if (effect === "deny") throw new Error(`Permission denied: ${input.action}`)
+      },
+    },
+    rpc: {
+      async register(definition: { readonly id: string; readonly methods?: Record<string, unknown> }, handlers: Record<string, RpcHandler>) {
+        rpcDefinition = definition
+        rpcHandlers = handlers
+        return { events: { emit: async () => undefined }, dispose: async () => undefined }
+      },
+    },
+  }
+
+  const loaded = (await import(options.entryUrl)) as { readonly default?: Plugin.Plugin }
+  if (loaded.default === undefined || typeof loaded.default.setup !== "function") throw new Error("the packed entry exported no plugin definition")
+  const setup = loaded.default.setup as unknown as (context: unknown, hostRegister?: unknown) => Promise<(() => void | Promise<void>) | void> | (() => void | Promise<void>) | void
+  const cleanup = await setup(context, hostRegistration.register)
+  const pluginCleanup = typeof cleanup === "function" ? cleanup : undefined
+
+  return {
+    root,
+    exportRoot,
+    asks,
+    attempts,
+    effects,
+    mcpServers: () => [...mcpServers.keys()].sort(),
+    rpcMethods: () => Object.keys(rpcDefinition?.methods ?? {}).sort(),
+    toolIds: () => [...tools.keys()].sort(),
+    skillIds: () => [...skills.keys()].sort(),
+    session(permissions = []) {
+      const id = `ses_fixture_${++nextSession}`
+      sessions.set(id, { agent: "build", permissions })
+      return id
+    },
+    async rpc(method, input, sessionID) {
+      const handler = rpcHandlers[method]
+      if (handler === undefined) return { ok: false, code: "UNAVAILABLE", message: `no RPC method ${method}` }
+      try {
+        const answer = await handler(
+          { sessionID, input },
+          {
+            signal: new AbortController().signal,
+            error(type, message, data) {
+              return Object.assign(new Error(message), { type, data })
+            },
+          },
+        )
+        if (answer instanceof Error && typeof (answer as { readonly type?: unknown }).type === "string") {
+          const data = (answer as { readonly data?: Record<string, unknown> }).data
+          const code = typeof data?.["code"] === "string" ? data["code"] : codeOf(answer.message)
+          return { ok: false, code, message: answer.message }
+        }
+        return { ok: true, answer: (answer ?? {}) as Record<string, unknown> }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        const data = (error as { readonly data?: Record<string, unknown> } | undefined)?.data
+        const code = typeof data?.["code"] === "string" ? data["code"] : codeOf(message)
+        return { ok: false, code, message }
+      }
+    },
+    async tool(id, input, sessionID) {
+      const tool = tools.get(id)
+      if (tool === undefined) return { ok: false, code: "UNAVAILABLE", message: `no tool ${id}` }
+      const session = sessions.get(sessionID)
+      if (session === undefined) return { ok: false, code: "UNAVAILABLE", message: `no session ${sessionID}` }
+      try {
+        const result = await tool.execute(input, {
+          sessionID,
+          agent: session.agent,
+          messageID: "msg_plaud_fixture_tool",
+          id: `call_plaud_fixture_${Date.now()}`,
+          signal: new AbortController().signal,
+          codemode: false,
+          progress: async () => undefined,
+        })
+        const output = result !== null && typeof result === "object" && "output" in result ? (result as { output: unknown }).output : result
+        return { ok: true, output }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        const data = (error as { readonly data?: Record<string, unknown> } | undefined)?.data
+        const code = typeof data?.["code"] === "string" ? data["code"] : codeOf(message)
+        return { ok: false, code, message }
+      }
+    },
+    async close() {
+      await pluginCleanup?.()
+      try {
+        journal.close()
+      } catch {
+        // The journal may already be closed by a failed setup.
+      }
+    },
+  }
+}
