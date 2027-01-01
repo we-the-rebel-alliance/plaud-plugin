@@ -69,6 +69,13 @@ interface AttemptRecord {
   error?: string
 }
 
+interface MutationRecord {
+  readonly order: number
+  readonly kind: "storage.set" | "mcp.set" | "mcp.remove" | "mcp.update"
+  readonly name: string
+  readonly value?: unknown
+}
+
 export type RpcResult =
   | { readonly ok: true; readonly answer: Record<string, unknown> }
   | { readonly ok: false; readonly code: string; readonly message: string }
@@ -80,6 +87,7 @@ export interface RegistrationHarness {
   readonly exportRoot: string
   readonly asks: readonly AskRecord[]
   readonly attempts: readonly AttemptRecord[]
+  readonly mutations: readonly MutationRecord[]
   readonly effects: readonly SyntheticEffectInput[]
   readonly mcpServers: () => readonly string[]
   readonly mcpServerConfigs: () => Readonly<Record<string, unknown>>
@@ -157,6 +165,7 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
 
   const asks: AskRecord[] = []
   const attempts: AttemptRecord[] = []
+  const mutations: MutationRecord[] = []
   const effects: SyntheticEffectInput[] = []
   const agents = new Map<string, { id: string; permissions: PermissionRule[] }>([
     ["build", { id: "build", permissions: [{ action: "external_directory", resource: "*", effect: "allow" }] }],
@@ -164,6 +173,10 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
   const sessions = new Map<string, SessionRecord>()
   let nextSession = 0
   let nextOrder = 0
+  let pendingAsks = 0
+  const beforeMutation = (kind: MutationRecord["kind"], name: string): void => {
+    if (pendingAsks > 0) throw new Error(`the fixture harness refused ${kind} for ${name} while a permission ask was unresolved`)
+  }
   const tools = new Map<string, RegisteredTool>()
   const mcpServers = new Map<string, Record<string, unknown>>()
   const skills = new Map<string, unknown>()
@@ -228,8 +241,11 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
         return value === undefined ? undefined : structuredClone(value)
       },
       async set(key: string, value: unknown) {
-        storage.set(key, structuredClone(value))
+        beforeMutation("storage.set", key)
+        const written = structuredClone(value)
+        storage.set(key, written)
         persistStorage()
+        mutations.push({ order: nextOrder++, kind: "storage.set", name: key, value: structuredClone(written) })
       },
     },
     agent: {
@@ -346,17 +362,23 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
         callback({
           get: (name) => mcpServers.get(name),
           set: (name, config) => {
-            mcpServers.set(name, structuredClone(config))
+            beforeMutation("mcp.set", name)
+            const copy = structuredClone(config)
+            mcpServers.set(name, copy)
+            mutations.push({ order: nextOrder++, kind: "mcp.set", name, value: structuredClone(copy) })
           },
           remove: (name) => {
-            mcpServers.delete(name)
+            beforeMutation("mcp.remove", name)
+            if (mcpServers.delete(name)) mutations.push({ order: nextOrder++, kind: "mcp.remove", name })
           },
           update: (name, update) => {
+            beforeMutation("mcp.update", name)
             const existing = mcpServers.get(name)
             if (existing === undefined) return
             const copy = structuredClone(existing)
             update(copy)
             mcpServers.set(name, copy)
+            mutations.push({ order: nextOrder++, kind: "mcp.update", name, value: structuredClone(copy) })
           },
           list: () => [...mcpServers.entries()],
         })
@@ -426,12 +448,18 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
         effect = String(event["effect"])
         if (effect === "ask") {
           const attemptsBefore = attempts.length
-          const decision = await (options.ask?.({
-            action: input.action,
-            resources: input.resources,
-            metadata: input.metadata,
-            source: input.source,
-          }) ?? answerAsk?.({ action: input.action, resources: [...input.resources], probe: "normal" }) ?? "approve")
+          pendingAsks += 1
+          let decision: Decision
+          try {
+            decision = await (options.ask?.({
+              action: input.action,
+              resources: input.resources,
+              metadata: input.metadata,
+              source: input.source,
+            }) ?? answerAsk?.({ action: input.action, resources: [...input.resources], probe: "normal" }) ?? "approve")
+          } finally {
+            pendingAsks -= 1
+          }
           const order = nextOrder++
           asks.push({
             order,
@@ -468,6 +496,7 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
     exportRoot,
     asks,
     attempts,
+    mutations,
     effects,
     mcpServers: () => [...mcpServers.keys()].sort(),
     mcpServerConfigs: () => Object.fromEntries([...mcpServers.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([name, config]) => [name, structuredClone(config)])),

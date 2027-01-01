@@ -70,24 +70,30 @@ turn, network request or sign-in. The tests cover:
 - export planning for the work and personal aliases without a recording read or file write, exact confirmation
   payloads with account, plan ID and changes, a declined ask with zero provider attempts and no file, an approved ask
   writing one exact path, content, mode and hash, plan replay with zero second provider attempts and unchanged file
-  inode and bytes, complete export trees with directories, symlinks, file bytes and modes, complete provider and
-  persistent snapshots across every refusal including a decline after approval, and a wrong-account commit refused
-  with nothing written;
+  inode and bytes, complete export trees with directories, symlinks, file bytes and modes, exact post-approval preview
+  answers and attempts before resetting the marker, full independent provider state including sibling accounts across
+  successful exports and replay, complete provider and persistent snapshots across every refusal including a decline
+  after approval, a wrong-account commit refused with nothing written, and an extra rejected attempt failing an exact
+  attempt assertion;
 - all five raw MCP tools with exact requests, answers, outcomes, arguments and order, note and transcript exports with
-  independent file contents and paths, the earlier note still intact after the transcript, and only those files,
-  directories and the sentinel symlink in the disposable export root;
+  independent file contents and paths, the earlier note still intact after the transcript, only those files,
+  directories and the sentinel symlink in the disposable export root, and full unchanged provider state including the
+  sibling account;
 - `plaud.recordings` returning two distinguishable nonempty pages with exact full event answers and independently
-  checked events, continuation across a fresh harness instance, consumption of the final cursor after another restart
-  returning the exact empty page or the exact added record, wrong-alias and wrong-owner cursor refusal with no list
-  read, personal isolation, unchanged provider state and no lost recording ids;
-- host-local `accounts_list`, `accounts_add` and `accounts_remove`: exact confirmation payloads include the account
-  and operation alias, declined asks change nothing, approved add and remove change the complete alias list and MCP
-  servers while sibling entries stay identical, and the harness reopens immediately after every approval or refusal
-  checking exact persisted storage contents, exact server configs, aliases, provider state and sibling identities,
-  preserving three servers across declined and approved controls and two after approved removal, with the final
-  packed probe answered and attempted exactly;
-- an unresolved permission ask counts no completed decision and dispatches no provider call, changes no provider state
-  or export tree and writes no storage until its decision resolves.
+  checked events, an exact personal event answer including its title, owner, trust and fields, continuation across a
+  fresh harness instance, consumption of the final cursor after another restart returning the exact empty page or the
+  exact added record, wrong-alias and wrong-owner cursor refusal with no list read, personal isolation, unchanged
+  provider state and no lost recording ids;
+- host-local `accounts_list`, `accounts_add` and `accounts_remove`: exact full account list answers including trust,
+  exact full add and removal answers without extra fields, exact confirmation payloads including the account and
+  operation alias, declined asks change nothing, approved add and remove record their storage and MCP registration
+  mutations strictly after the evaluated approval order, no storage or registration writes happen before approval,
+  approved changes alter the complete alias list and MCP servers while sibling entries stay identical, and the harness
+  reopens immediately after every approval or refusal checking exact persisted storage contents, exact server configs,
+  aliases, provider state and sibling identities, preserving three servers across declined and approved controls and
+  two after approved removal, with the final packed probe answered and attempted exactly;
+- unresolved permission asks count no completed decision, make no provider call or storage or registration mutation,
+  and change no provider state or export tree until their decision resolves, for both export and account addition.
 
 The historical unproven paths map to these focused proofs: `cursor-persistence` for `capabilities.methods.events_list`
 (`plaud.recordings`), `rpc-confirmation` for `capabilities.methods.accounts_remove` with the fixture's valid

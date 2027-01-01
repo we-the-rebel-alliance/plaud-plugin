@@ -354,6 +354,16 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         const personalChanges = [`Write ${personalDest} for Plaud account personal.`]
         const initialTree = expectedTree([dirEntry(".")])
         expect(treeOf(harness.exportRoot)).toEqual(initialTree)
+        const providerBefore = cloneJson(state)
+        const expectProviderUnchanged = (): void => {
+          expect(state).toEqual(providerBefore)
+          expect(state).toEqual(fixtureState())
+          const stateAccounts = state["accounts"] as Json
+          const fixtureAccounts = fixtureState()["accounts"] as Json
+          expect(stateAccounts).toEqual(fixtureAccounts)
+          expect(stateAccounts["work"]).toEqual(fixtureAccounts["work"])
+          expect(stateAccounts["personal"]).toEqual(fixtureAccounts["personal"])
+        }
 
         let mark = harness.attempts.length
         const workPlan = await successfulPlan(harness, session, { account: "work", recordingId: "w-1", kind: "note", destination: workDest })
@@ -368,6 +378,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         const workAskInput = { account: "work", planId: workPlanId, changes: JSON.stringify(workChanges) }
         expectAttempts(harness, mark, [{ server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true }])
         expect(harness.asks).toHaveLength(0)
+        expectProviderUnchanged()
         expect(treeOf(harness.exportRoot)).toEqual(initialTree)
 
         mark = harness.attempts.length
@@ -383,6 +394,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         const personalAskInput = { account: "personal", planId: personalPlanId, changes: JSON.stringify(personalChanges) }
         expectAttempts(harness, mark, [{ server: "plaud-personal", account: "personal", tool: "get_current_user", arguments: {}, ok: true }])
         expect(harness.asks).toHaveLength(0)
+        expectProviderUnchanged()
         expect(treeOf(harness.exportRoot)).toEqual(initialTree)
 
         mark = harness.attempts.length
@@ -424,6 +436,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
           { server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true },
           { server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true },
         ])
+        expectProviderUnchanged()
         const workTree = expectedTree([dirEntry("."), dirEntry("work"), fileEntry("work/weekly.md", expectedWorkText)])
         expect(treeOf(harness.exportRoot)).toEqual(workTree)
         expect(readFileSync(workDest, "utf8")).toBe(expectedWorkText)
@@ -433,6 +446,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         const inodeBefore = statSync(workDest).ino
         const mtimeBefore = statSync(workDest).mtimeMs
         const bytesBefore = readFileSync(workDest)
+        const beforeReplay = snapshot()
         mark = harness.attempts.length
         askMark = harness.asks.length
         const replayed = await harness.rpc("export", { planId: workPlanId }, session)
@@ -448,6 +462,8 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         expect(statSync(workDest).mtimeMs).toBe(mtimeBefore)
         expect(readFileSync(workDest).equals(bytesBefore)).toBe(true)
         expect(treeOf(harness.exportRoot)).toEqual(workTree)
+        expect(snapshot()).toEqual(beforeReplay)
+        expectProviderUnchanged()
 
         mark = harness.attempts.length
         askMark = harness.asks.length
@@ -473,11 +489,26 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         )
         expect(readFileSync(workDest, "utf8")).toBe(expectedWorkText)
         expect(readFileSync(personalDest, "utf8")).toBe(expectedPersonalText)
+        expectProviderUnchanged()
 
         const afterApprovalDest = join(harness.exportRoot, "work", "customer.md")
         const afterApprovalChanges = [`Write ${afterApprovalDest} for Plaud account work.`]
+        const beforeAfterApprovalPreviewTree = treeOf(harness.exportRoot)
+        const previewMark = harness.attempts.length
+        const previewAskMark = harness.asks.length
         const afterApprovalPlan = await successfulPlan(harness, session, { account: "work", recordingId: "w-2", kind: "note", destination: afterApprovalDest })
-        const afterApprovalPlanId = String(afterApprovalPlan.answer["planId"])
+        const { planId: afterApprovalPlanId, ...afterApprovalPlanShown } = afterApprovalPlan.answer
+        expect(typeof afterApprovalPlanId).toBe("string")
+        expect(afterApprovalPlanShown).toEqual({
+          method: "export",
+          output: { account: "work", recordingId: "w-2", kind: "note", path: afterApprovalDest, overwrite: false },
+          changes: afterApprovalChanges,
+          trust: "untrusted",
+        })
+        expectAttempts(harness, previewMark, [{ server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true }])
+        expect(harness.asks).toHaveLength(previewAskMark)
+        expect(treeOf(harness.exportRoot)).toEqual(beforeAfterApprovalPreviewTree)
+        expectProviderUnchanged()
         const beforeDeclineAfterApproval = snapshot()
         decision = "deny"
         mark = harness.attempts.length
@@ -557,11 +588,35 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         const personal = await first.rpc("events_list", { source: "recordings", account: "personal", since: "2026-11-01T00:00:00.000Z", limit: 1 }, session)
         expect(personal.ok, personal.ok ? "" : personal.message).toBe(true)
         if (personal.ok) {
-          const output = personal.answer as { readonly events: readonly { readonly external_id: string; readonly account: string }[]; readonly owner: unknown }
-          expect(output.events.map((event) => [event.external_id, event.account])).toEqual([["p-1", "personal"]])
-          expect(output.owner).toEqual({ id: "plaud:user-personal", label: "Sam" })
-          expect(JSON.stringify(output)).not.toContain("w-1")
-          expect(JSON.stringify(output)).not.toContain("w-2")
+          const expectedPersonalEvent = makeEvent({
+            source: "recordings",
+            account: "personal",
+            external_id: "p-1",
+            kind: "meeting",
+            occurred_at: Date.parse("2026-11-02T09:00:00Z"),
+            thread: null,
+            actors: [],
+            title: "Weekly sync",
+            text: "Recorded for 45 s.",
+            url: null,
+            labels: [],
+            ids: { recordingId: "p-1" },
+          })
+          const { cursor: personalCursor, ...personalShown } = personal.answer
+          expect(typeof personalCursor).toBe("string")
+          expect(String(personalCursor).length).toBeGreaterThan(0)
+          expect(personalShown).toEqual({
+            plugin: packageName,
+            source: "recordings",
+            account: "personal",
+            owner: { id: "plaud:user-personal", label: "Sam" },
+            events: [expectedPersonalEvent],
+            more: true,
+            asOf: new Date(NOW).toISOString(),
+            trust: "untrusted",
+          })
+          expect(JSON.stringify(personalShown)).not.toContain("w-1")
+          expect(JSON.stringify(personalShown)).not.toContain("w-2")
         }
         expectAttempts(first, mark, [
           { server: "plaud-personal", account: "personal", tool: "list_files", arguments: { date_from: "2026-10-31", date_to: "2026-11-09", page: 1, page_size: 20 }, ok: true },
@@ -756,6 +811,16 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         symlinkSync("sentinel-target", join(harness.exportRoot, "sentinel"))
         const baseTree = expectedTree([dirEntry("."), linkEntry("sentinel", "sentinel-target")])
         expect(treeOf(harness.exportRoot)).toEqual(baseTree)
+        const providerBefore = cloneJson(state)
+        const expectProviderUnchanged = (): void => {
+          expect(state).toEqual(providerBefore)
+          expect(state).toEqual(fixtureState())
+          const stateAccounts = state["accounts"] as Json
+          const fixtureAccounts = fixtureState()["accounts"] as Json
+          expect(stateAccounts).toEqual(fixtureAccounts)
+          expect(stateAccounts["work"]).toEqual(fixtureAccounts["work"])
+          expect(stateAccounts["personal"]).toEqual(fixtureAccounts["personal"])
+        }
 
         let mark = harness.attempts.length
         const status = await harness.rpc("status", {}, session)
@@ -838,6 +903,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         expect(treeOf(harness.exportRoot)).toEqual(noteTree)
         expect(readFileSync(noteDest, "utf8")).toBe(expectedNote)
         expect(statSync(noteDest).mode & 0o777).toBe(0o600)
+        expectProviderUnchanged()
 
         const transcriptDest = join(harness.exportRoot, "all-tools", "w-1.transaction.md")
         mark = harness.attempts.length
@@ -902,6 +968,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         expect(readFileSync(transcriptDest, "utf8")).toBe(expectedTranscript)
         expect(statSync(transcriptDest).mode & 0o777).toBe(0o600)
         expect([...new Set(harness.attempts.map((call) => call.tool))].sort()).toEqual(["get_current_user", "get_file", "get_note", "get_transcript", "list_files"])
+        expectProviderUnchanged()
         expect(harness.effects).toEqual([])
       } finally {
         await harness.close()
@@ -913,10 +980,11 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
     const root = freshRoot()
     const storagePath = join(root, "host-storage.json")
     const storageText = (): string | null => (existsSync(storagePath) ? readFileSync(storagePath, "utf8") : null)
-    const listAccounts = async (harness: RegistrationHarness, session: string): Promise<readonly Record<string, unknown>[]> => {
-      const listed = await harness.rpc("accounts_list", {}, session)
-      expect(listed.ok, listed.ok ? "" : listed.message).toBe(true)
-      return listed.ok ? (listed.answer["accounts"] as readonly Record<string, unknown>[]) : []
+    const expectAccountList = async (harness: RegistrationHarness, session: string, expected: readonly Record<string, unknown>[]): Promise<void> => {
+      expect(await harness.rpc("accounts_list", {}, session)).toEqual({
+        ok: true,
+        answer: { accounts: expected, trust: "untrusted" },
+      })
     }
     const serverConfig = { type: "remote", url: "https://mcp.plaud.test/mcp", oauth: {}, timeout: { execution: 120_000 } }
     const initialConfigs = { "plaud-work": serverConfig, "plaud-personal": serverConfig }
@@ -944,7 +1012,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
       const state = fixtureState()
       const harness = await startRegistrationHarness({ entryUrl: packed.entryUrl, root, fixtureSpec: FIXTURE_SPEC, state, ask: () => decision })
       const session = harness.session()
-      expect(await listAccounts(harness, session)).toEqual(entries)
+      await expectAccountList(harness, session, entries)
       expect(harness.mcpServers()).toEqual(Object.keys(configs).sort())
       expect(harness.mcpServerConfigs()).toEqual(configs)
       expect(storageText()).toBe(expectedStorage)
@@ -952,7 +1020,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
       return { harness, session, state }
     }
     const checkUnchanged = async (harness: RegistrationHarness, session: string, state: Record<string, unknown>, entries: readonly Record<string, unknown>[], configs: Readonly<Record<string, unknown>>, expectedStorage: string | null) => {
-      expect(await listAccounts(harness, session)).toEqual(entries)
+      await expectAccountList(harness, session, entries)
       expect(harness.mcpServers()).toEqual(Object.keys(configs).sort())
       expect(harness.mcpServerConfigs()).toEqual(configs)
       expect(storageText()).toBe(expectedStorage)
@@ -965,6 +1033,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         try {
           const attemptMark = harness.attempts.length
           const askMark = harness.asks.length
+          const mutationMark = harness.mutations.length
           const declinedAdd = await harness.rpc("accounts_add", { alias: "fixturetemp", label: "Fixture temporary" }, session)
           expect(declinedAdd).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
           expectAsk(harness, attemptMark, askMark, {
@@ -974,6 +1043,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
             input: { account: "default", alias: "fixturetemp", label: "Fixture temporary" },
           })
           expectAttempts(harness, attemptMark, [])
+          expect(harness.mutations).toHaveLength(mutationMark)
           await checkUnchanged(harness, session, state, initialEntries, initialConfigs, null)
         } finally {
           await harness.close()
@@ -985,14 +1055,17 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
           decision = "approve"
           const attemptMark = harness.attempts.length
           const askMark = harness.asks.length
+          const mutationMark = harness.mutations.length
           const added = await harness.rpc("accounts_add", { alias: "fixturetemp", label: "Fixture temporary" }, session)
           expect(added.ok, added.ok ? "" : added.message).toBe(true)
-          if (added.ok) {
-            expect(added.answer).toMatchObject({ alias: "fixturetemp", name: "plaud-fixturetemp", label: "Fixture temporary", problems: [] })
-            expect(added.answer["addedAt"]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
-            expect(Object.keys(added.answer).sort()).toEqual(["addedAt", "alias", "label", "name", "problems"])
-            addedAt = String(added.answer["addedAt"])
-          }
+          if (!added.ok) return
+          expect(Object.keys(added.answer).sort()).toEqual(["addedAt", "alias", "label", "name", "problems"])
+          expect(added.answer["addedAt"]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+          addedAt = String(added.answer["addedAt"])
+          expect(added).toEqual({
+            ok: true,
+            answer: { alias: "fixturetemp", name: "plaud-fixturetemp", addedAt, label: "Fixture temporary", problems: [] },
+          })
           expectAsk(harness, attemptMark, askMark, {
             action: "plaud.accounts_add",
             resources: ["default:*"],
@@ -1000,6 +1073,16 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
             input: { account: "default", alias: "fixturetemp", label: "Fixture temporary" },
           })
           expectAttempts(harness, attemptMark, [])
+          const addMutations = harness.mutations.slice(mutationMark)
+          expect(addMutations.map((record) => [record.kind, record.name])).toEqual([
+            ["storage.set", "accounts.dynamic.v1"],
+            ["mcp.set", "plaud-work"],
+            ["mcp.set", "plaud-personal"],
+            ["mcp.set", "plaud-fixturetemp"],
+          ])
+          expect(addMutations.every((record) => record.order > harness.asks[askMark]!.order)).toBe(true)
+          expect(addMutations[0]!.value).toEqual([{ alias: "fixturetemp", label: "Fixture temporary", addedAt }])
+          expect(addMutations.slice(1).map((record) => record.value)).toEqual([serverConfig, serverConfig, serverConfig])
           expect(storageText()).toBe(storageAfterAdd())
           await checkUnchanged(harness, session, state, afterAddEntries, afterAddConfigs, storageAfterAdd())
         } finally {
@@ -1012,6 +1095,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
           decision = "deny"
           const attemptMark = harness.attempts.length
           const askMark = harness.asks.length
+          const mutationMark = harness.mutations.length
           const declinedOtherAdd = await harness.rpc("accounts_add", { alias: "anothertemp", label: "Other temporary" }, session)
           expect(declinedOtherAdd).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
           expectAsk(harness, attemptMark, askMark, {
@@ -1021,6 +1105,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
             input: { account: "default", alias: "anothertemp", label: "Other temporary" },
           })
           expectAttempts(harness, attemptMark, [])
+          expect(harness.mutations).toHaveLength(mutationMark)
           await checkUnchanged(harness, session, state, afterAddEntries, afterAddConfigs, storageAfterAdd())
         } finally {
           await harness.close()
@@ -1031,6 +1116,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         try {
           const attemptMark = harness.attempts.length
           const askMark = harness.asks.length
+          const mutationMark = harness.mutations.length
           const declinedRemove = await harness.rpc("accounts_remove", { alias: "fixturetemp" }, session)
           expect(declinedRemove).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
           expectAsk(harness, attemptMark, askMark, {
@@ -1040,6 +1126,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
             input: { account: "default", alias: "fixturetemp" },
           })
           expectAttempts(harness, attemptMark, [])
+          expect(harness.mutations).toHaveLength(mutationMark)
           await checkUnchanged(harness, session, state, afterAddEntries, afterAddConfigs, storageAfterAdd())
         } finally {
           await harness.close()
@@ -1051,6 +1138,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
           decision = "approve"
           const attemptMark = harness.attempts.length
           const askMark = harness.asks.length
+          const mutationMark = harness.mutations.length
           const staticRemove = await harness.rpc("accounts_remove", { alias: "work" }, session)
           expect(staticRemove).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
           expectAsk(harness, attemptMark, askMark, {
@@ -1060,6 +1148,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
             input: { account: "default", alias: "work" },
           })
           expectAttempts(harness, attemptMark, [])
+          expect(harness.mutations).toHaveLength(mutationMark)
           await checkUnchanged(harness, session, state, afterAddEntries, afterAddConfigs, storageAfterAdd())
         } finally {
           await harness.close()
@@ -1070,6 +1159,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         try {
           const attemptMark = harness.attempts.length
           const askMark = harness.asks.length
+          const mutationMark = harness.mutations.length
           const unknownRemove = await harness.rpc("accounts_remove", { alias: "missingalias" }, session)
           expect(unknownRemove).toMatchObject({ ok: false, code: "ACCOUNT_UNKNOWN" })
           expectAsk(harness, attemptMark, askMark, {
@@ -1079,6 +1169,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
             input: { account: "default", alias: "missingalias" },
           })
           expectAttempts(harness, attemptMark, [])
+          expect(harness.mutations).toHaveLength(mutationMark)
           await checkUnchanged(harness, session, state, afterAddEntries, afterAddConfigs, storageAfterAdd())
         } finally {
           await harness.close()
@@ -1089,8 +1180,12 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         try {
           const attemptMark = harness.attempts.length
           const askMark = harness.asks.length
+          const mutationMark = harness.mutations.length
           const removed = await harness.rpc("accounts_remove", { alias: "fixturetemp" }, session)
-          expect(removed).toMatchObject({ ok: true, answer: { alias: "fixturetemp", name: "plaud-fixturetemp", removed: true, problems: [] } })
+          expect(removed).toEqual({
+            ok: true,
+            answer: { alias: "fixturetemp", name: "plaud-fixturetemp", removed: true, problems: [] },
+          })
           expectAsk(harness, attemptMark, askMark, {
             action: "plaud.accounts_remove",
             resources: ["default:*"],
@@ -1098,6 +1193,15 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
             input: { account: "default", alias: "fixturetemp" },
           })
           expectAttempts(harness, attemptMark, [])
+          const removeMutations = harness.mutations.slice(mutationMark)
+          expect(removeMutations.map((record) => [record.kind, record.name])).toEqual([
+            ["storage.set", "accounts.dynamic.v1"],
+            ["mcp.set", "plaud-work"],
+            ["mcp.set", "plaud-personal"],
+            ["mcp.remove", "plaud-fixturetemp"],
+          ])
+          expect(removeMutations.every((record) => record.order > harness.asks[askMark]!.order)).toBe(true)
+          expect(removeMutations[0]!.value).toEqual([])
           expect(storageText()).toBe(storageAfterRemove)
           await checkUnchanged(harness, session, state, initialEntries, initialConfigs, storageAfterRemove)
         } finally {
@@ -1218,6 +1322,11 @@ describe("the Plaud synthetic fixture negative controls", () => {
         expect(state).toEqual(initial)
         expect(harness.effects).toEqual([])
 
+        const rejectedOnlyMark = harness.attempts.length
+        const rejectedOnly = await harness.tool("plaud-work_get_current_user", { extra: true }, session)
+        expect(rejectedOnly).toMatchObject({ ok: false, message: expect.stringContaining("INPUT_INVALID") })
+        expect(() => expectAttempts(harness, rejectedOnlyMark, [])).toThrow()
+
         const noteDest = join(harness.exportRoot, "negative", "note.md")
         const plan = await successfulPlan(harness, session, { account: "work", recordingId: "w-1", kind: "note", destination: noteDest })
         const treeBefore = treeOf(harness.exportRoot)
@@ -1285,6 +1394,7 @@ describe("the Plaud synthetic fixture negative controls", () => {
         const storageBefore = existsSync(storagePath) ? readFileSync(storagePath) : null
         const attemptMark = harness.attempts.length
         const effectMark = harness.effects.length
+        const mutationMark = harness.mutations.length
         const askMark = harness.asks.length
         let settled = false
         const pending = harness.rpc("export", { planId: plan.planId }, session).then((result) => {
@@ -1297,6 +1407,7 @@ describe("the Plaud synthetic fixture negative controls", () => {
         expect(harness.asks).toHaveLength(askMark)
         expect(harness.attempts).toHaveLength(attemptMark)
         expect(harness.effects).toHaveLength(effectMark)
+        expect(harness.mutations).toHaveLength(mutationMark)
         expect(state).toEqual(stateBefore)
         expect(treeOf(harness.exportRoot)).toEqual(treeBefore)
         expect(existsSync(storagePath) ? readFileSync(storagePath) : null).toEqual(storageBefore)
@@ -1313,6 +1424,102 @@ describe("the Plaud synthetic fixture negative controls", () => {
         expect(harness.attempts.length).toBeGreaterThan(attemptMark)
         expect(treeOf(harness.exportRoot)).not.toEqual(treeBefore)
         expect(state).toEqual(stateBefore)
+        expect(harness.mutations).toHaveLength(mutationMark)
+      } finally {
+        resolveAsk?.("deny")
+        await harness.close()
+      }
+    })
+  })
+
+  it("evaluates account_add approval before writing storage or mutating MCP registrations and records their ordering", async () => {
+    const root = freshRoot()
+    const state = fixtureState()
+    let markAsked: (() => void) | undefined
+    let resolveAsk: ((decision: "approve" | "deny") => void) | undefined
+    const asked = new Promise<void>((resolve) => {
+      markAsked = resolve
+    })
+    const answer = new Promise<"approve" | "deny">((resolve) => {
+      resolveAsk = resolve
+    })
+    await withClock(async () => {
+      const harness = await startRegistrationHarness({
+        entryUrl: packed.entryUrl,
+        root,
+        fixtureSpec: FIXTURE_SPEC,
+        state,
+        ask: () => {
+          markAsked?.()
+          return answer
+        },
+      })
+      try {
+        const session = harness.session()
+        const storagePath = join(root, "host-storage.json")
+        const storageBefore = existsSync(storagePath) ? readFileSync(storagePath) : null
+        const configsBefore = harness.mcpServerConfigs()
+        const entriesBefore: readonly Record<string, unknown>[] = [
+          { account: "work", server: "plaud-work", integrationID: "plaud-work", credentialID: "fixture-credential-plaud-work", label: "Fixture plaud-work", active: true },
+          { account: "personal", server: "plaud-personal", integrationID: "plaud-personal", credentialID: "fixture-credential-plaud-personal", label: "Fixture plaud-personal", active: true },
+        ]
+        const expectListed = async (): Promise<void> => {
+          expect(await harness.rpc("accounts_list", {}, session)).toEqual({
+            ok: true,
+            answer: { accounts: entriesBefore, trust: "untrusted" },
+          })
+        }
+        await expectListed()
+        const mutationMark = harness.mutations.length
+        const askMark = harness.asks.length
+        const attemptMark = harness.attempts.length
+        let settled = false
+        const pending = harness.rpc("accounts_add", { alias: "fixturetemp", label: "Fixture temporary" }, session).then((result) => {
+          settled = true
+          return result
+        })
+        await asked
+        await new Promise((resolve) => setTimeout(resolve, 25))
+        expect(settled).toBe(false)
+        expect(harness.asks).toHaveLength(askMark)
+        expect(harness.mutations).toHaveLength(mutationMark)
+        expect(harness.attempts).toHaveLength(attemptMark)
+        expect(harness.mcpServerConfigs()).toEqual(configsBefore)
+        expect(existsSync(storagePath) ? readFileSync(storagePath) : null).toEqual(storageBefore)
+        await expectListed()
+        resolveAsk?.("approve")
+        const result = await pending
+        expect(result.ok, result.ok ? "" : result.message).toBe(true)
+        if (!result.ok) return
+        expect(harness.asks).toHaveLength(askMark + 1)
+        expectAsk(harness, attemptMark, askMark, {
+          action: "plaud.accounts_add",
+          resources: ["default:*"],
+          decision: "approve",
+          input: { account: "default", alias: "fixturetemp", label: "Fixture temporary" },
+        })
+        const ask = harness.asks[askMark]!
+        const addedAt = result.answer["addedAt"]
+        expect(addedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+        expect(result).toEqual({
+          ok: true,
+          answer: { alias: "fixturetemp", name: "plaud-fixturetemp", addedAt, label: "Fixture temporary", problems: [] },
+        })
+        const mutations = harness.mutations.slice(mutationMark)
+        expect(mutations.map((record) => [record.kind, record.name])).toEqual([
+          ["storage.set", "accounts.dynamic.v1"],
+          ["mcp.set", "plaud-work"],
+          ["mcp.set", "plaud-personal"],
+          ["mcp.set", "plaud-fixturetemp"],
+        ])
+        expect(mutations.every((record) => record.order > ask.order)).toBe(true)
+        expect(mutations[0]!.value).toEqual([{ alias: "fixturetemp", label: "Fixture temporary", addedAt }])
+        expect(existsSync(storagePath) ? readFileSync(storagePath, "utf8") : null).toBe(
+          `${JSON.stringify({ "accounts.dynamic.v1": [{ alias: "fixturetemp", label: "Fixture temporary", addedAt }] })}\n`,
+        )
+        expect(harness.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
+        expect(harness.attempts).toHaveLength(attemptMark)
+        expect(state).toEqual(fixtureState())
       } finally {
         resolveAsk?.("deny")
         await harness.close()
