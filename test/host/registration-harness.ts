@@ -3,28 +3,28 @@
  *
  * It loads the extracted packed entry, wires the contract's public `createHostRegistration` with a disposable SQLite
  * execution journal, and implements the OpenCode plugin context doors the plugin and the contract use: MCP server
- * transforms and status, integration connections, in-memory storage, agent and session permission rules with evaluate
- * hooks and explicit asks, registered tools, RPC handlers and quiet skills. Every raw Plaud MCP tool executor delegates
- * to the programmatic fixture adapter and records its exact attempt before dispatch. No embedded SDK, model or network
- * is involved.
+ * transforms and status, integration connections, durable scratch storage, agent and session permission rules with
+ * evaluate hooks and explicit asks, registered tools, RPC handlers and quiet skills. Every raw Plaud MCP tool executor
+ * delegates to the fixture factory's actual adapter and records its exact request, order and outcome before and after
+ * dispatch. No embedded SDK, model or network is involved.
  */
-import { mkdirSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { evaluate } from "@we-the-rebel-alliance/plugin-contract/access"
 import { createHostExecution, openExecutionJournal } from "@we-the-rebel-alliance/plugin-contract/execution"
 import { createHostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
-import type { SyntheticEffectInput } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import type {
+  SyntheticEffectInput,
+  SyntheticMcpCall,
+  SyntheticProviderContext,
+  SyntheticProviderFixtureSpec,
+} from "@we-the-rebel-alliance/plugin-contract/conformance"
 import type { Plugin } from "@opencode/plugin"
-import { callPlaudMcp } from "../conformance/synthetic-fixture.js"
 import { serverName } from "../../src/provider/client.js"
 
 const ALIASES = ["work", "personal"] as const
 const TOOL_NAMES = ["get_current_user", "list_files", "get_file", "get_note", "get_transcript"] as const
-const CREDENTIALS: Readonly<Record<string, string>> = {
-  work: "synthetic-plaud-work",
-  personal: "synthetic-plaud-personal",
-}
 
 type Decision = "approve" | "deny"
 
@@ -49,6 +49,8 @@ interface RpcCallContext {
 type RpcHandler = (raw: unknown, call: RpcCallContext) => Promise<unknown>
 
 interface AskRecord {
+  readonly order: number
+  readonly attemptsBefore: number
   readonly action: string
   readonly resources: readonly string[]
   readonly decision: Decision
@@ -57,11 +59,13 @@ interface AskRecord {
 }
 
 interface AttemptRecord {
-  readonly account: string
+  readonly order: number
   readonly server: string
+  readonly account: string
   readonly tool: string
-  readonly arguments: Readonly<Record<string, unknown>>
+  readonly arguments: unknown
   ok: boolean
+  output?: unknown
   error?: string
 }
 
@@ -90,6 +94,7 @@ export interface RegistrationHarness {
 interface RegistrationHarnessOptions {
   readonly entryUrl: string
   readonly root: string
+  readonly fixtureSpec: SyntheticProviderFixtureSpec
   readonly state: Record<string, unknown>
   readonly access?: "ask-changes" | "all" | "read-only"
   readonly ask?: (ask: { readonly action: string; readonly resources: readonly string[]; readonly metadata?: Readonly<Record<string, unknown>>; readonly source?: unknown }) => Decision | Promise<Decision>
@@ -97,12 +102,28 @@ interface RegistrationHarnessOptions {
 
 const codeOf = (message: string): string => /^([A-Z][A-Z0-9_]*):/.exec(message)?.[1] ?? "UNAVAILABLE"
 
+function snapshot(value: unknown): unknown {
+  return typeof value === "object" && value !== null ? structuredClone(value) : value
+}
+
+function readStorage(path: string): Map<string, unknown> {
+  if (!existsSync(path)) return new Map()
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`the fixture storage at ${path} is not an object`)
+  return new Map(Object.entries(parsed as Record<string, unknown>))
+}
+
 export async function startRegistrationHarness(options: RegistrationHarnessOptions): Promise<RegistrationHarness> {
-  const { root, state } = options
+  const { root, state, fixtureSpec } = options
+  mkdirSync(root, { recursive: true, mode: 0o700 })
   const exportRoot = join(root, "exports")
-  mkdirSync(exportRoot, { recursive: true })
-  const aliases = ALIASES.filter((alias) => Object.hasOwn((state["accounts"] as Record<string, unknown> | undefined) ?? {}, alias))
-  const activeAliases = aliases.length > 0 ? aliases : [...ALIASES]
+  mkdirSync(exportRoot, { recursive: true, mode: 0o700 })
+  const accounts = fixtureSpec.accounts ?? []
+  const credentials = Object.fromEntries(accounts.flatMap((account) => (account.credential === undefined ? [] : [[account.alias, account.credential]])))
+  const rawAdapter = fixtureSpec.mcp?.call as ((call: SyntheticMcpCall, context: SyntheticProviderContext) => Promise<unknown>) | undefined
+  if (rawAdapter === undefined) throw new Error("the fixture specification has no actual MCP adapter callback")
+  const answerAsk = fixtureSpec.answerAsk
+  const activeAliases = ALIASES.filter((alias) => accounts.some((account) => account.alias === alias))
   const pluginOptions = {
     access: options.access ?? "ask-changes",
     accounts: Object.fromEntries(activeAliases.map((alias) => [alias, {}])),
@@ -141,14 +162,21 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
   ])
   const sessions = new Map<string, SessionRecord>()
   let nextSession = 0
+  let nextOrder = 0
   const tools = new Map<string, RegisteredTool>()
   const mcpServers = new Map<string, Record<string, unknown>>()
   const skills = new Map<string, unknown>()
   const evaluators: ((event: Record<string, unknown>) => void | Promise<void>)[] = []
-  const storage = new Map<string, unknown>()
+  const storagePath = join(root, "host-storage.json")
+  const storage = readStorage(storagePath)
   let rpcDefinition: { readonly id: string; readonly methods?: Record<string, unknown> } | undefined
   let rpcHandlers: Record<string, RpcHandler> = {}
   let currentNamespace = "plaud"
+
+  const persistStorage = (): void => {
+    const record = Object.fromEntries([...storage.entries()].sort(([left], [right]) => left.localeCompare(right)))
+    writeFileSync(storagePath, `${JSON.stringify(record)}\n`, { mode: 0o600 })
+  }
 
   const recordEffect = (input: SyntheticEffectInput): void => {
     effects.push(input)
@@ -163,22 +191,22 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
         name: tool,
         description: `Fixture ${tool}`,
         options: { namespace: server },
-        async execute(input, call) {
-          const args = structuredClone((input ?? {}) as Record<string, unknown>)
-          const attempt: AttemptRecord = { account: alias, server, tool, arguments: args, ok: false }
+        async execute(input, _call) {
+          const attempt: AttemptRecord = { order: nextOrder++, server, account: alias, tool, arguments: snapshot(input), ok: false }
           attempts.push(attempt)
           try {
-            const output = await callPlaudMcp(
-              { server, account: alias, tool, arguments: args },
+            const output = await rawAdapter(
+              { server, account: alias, tool, arguments: input as never },
               {
                 state,
-                method: (call as { readonly permission?: string } | undefined)?.permission,
+                method: `mcp:${tool}`,
                 account: alias,
-                credentials: CREDENTIALS,
+                credentials,
                 recordEffect,
               },
             )
             attempt.ok = true
+            attempt.output = snapshot(output)
             return { output, content: JSON.stringify(output) }
           } catch (error) {
             attempt.error = error instanceof Error ? error.message : String(error)
@@ -200,6 +228,7 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
       },
       async set(key: string, value: unknown) {
         storage.set(key, structuredClone(value))
+        persistStorage()
       },
     },
     agent: {
@@ -395,13 +424,17 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
         for (const hook of evaluators) await hook(event)
         effect = String(event["effect"])
         if (effect === "ask") {
+          const attemptsBefore = attempts.length
+          const order = nextOrder++
           const decision = await (options.ask?.({
             action: input.action,
             resources: input.resources,
             metadata: input.metadata,
             source: input.source,
-          }) ?? "approve")
+          }) ?? answerAsk?.({ action: input.action, resources: [...input.resources], probe: "normal" }) ?? "approve")
           asks.push({
+            order,
+            attemptsBefore,
             action: input.action,
             resources: [...input.resources],
             decision,

@@ -33,9 +33,12 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
 - `test/fixture.test.ts` replays `fixtures/conformance.json` through the handlers, so a changed answer fails the test
   instead of drifting from the recording.
 - `test/conformance-fixture.test.ts` proves the programmatic fixture in `test/conformance/synthetic-fixture.ts`:
-  trusted fixture identity, two synthetic aliases, opt-in newer-kit `options` and `mcpStatus` values, exact adapter
-  answers for all five raw MCP tools, read-only effect counts, complete state validation, strict alias and server
-  routing, malformed-call rejection and deterministic ask answers.
+  trusted fixture identity checked by the independent conformance module, an independent immutable pre-invocation
+  reference compared with the actual factory fields and callbacks, fresh factory inputs that cannot contaminate later
+  fixtures, rejection of wrong plugin, plain or mutated factory results, two synthetic aliases, opt-in newer-kit
+  `options` and `mcpStatus` values, exact adapter answers for all five raw MCP tools, ordered refused and successful
+  attempts through the captured factory adapter, read-only effect counts, complete state validation including sibling
+  content, strict alias, server, null and date validation, malformed-call rejection and deterministic ask answers.
 - `test/unit/` holds the repository's own gate: the brand guard and its self-test, the lockfile floors, the bundled
   notices, the dead-code sweep and the repository style (the README, the docs site, the CI workflows and the legacy
   words).
@@ -53,22 +56,28 @@ output, account removal asks and cancels before revocation, and a recordings cur
 `test/host/conformance-fixture.test.ts` uses `test/host/registration-harness.ts` and `test/support/packed-plugin.ts`
 to pack the current checkout, extract the tarball into a disposable directory, check the extracted `dist/index.js`
 bytes against the repository entry, and drive the plugin's real registered RPC and tool callbacks through the
-contract's public `createHostRegistration` with a disposable SQLite journal. The harness supplies the fixture adapter
-as the five raw MCP tool executors per alias, a connected MCP list, in-memory storage, permission rules with evaluate
-hooks and explicit asks, and quiet skills. There is no embedded SDK, model turn, network request or sign-in. The tests
-cover:
+contract's public `createHostRegistration` with a disposable SQLite journal. The harness uses the fixture factory's
+actual captured adapter as the five raw MCP tool executors per alias, preserves raw inputs including null, records
+ordered requests and outcomes, supplies a connected MCP list, durable scratch storage, permission rules with evaluate
+hooks and explicit asks with full resources and no early dispatch, and quiet skills. There is no embedded SDK, model
+turn, network request or sign-in. The tests cover:
 
 - export planning for the work and personal aliases without a recording read or file write, a declined ask with zero
   provider attempts and no file, an approved ask writing one exact path, content, mode and hash, plan replay with zero
-  second provider attempts and unchanged file inode and bytes, and a wrong-account commit refused with nothing written;
-- all five raw MCP tools with exact attempted calls, arguments and order, note and transcript exports with independent
-  file contents and paths, and only those files left in the disposable export root;
+  second provider attempts and unchanged file inode and bytes, complete export trees with directories, symlinks, file
+  bytes and modes, and a wrong-account commit refused with nothing written;
+- all five raw MCP tools with exact requests, answers, outcomes, arguments and order, note and transcript exports with
+  independent file contents and paths, the earlier note still intact after the transcript, and only those files,
+  directories and the sentinel symlink in the disposable export root;
 - `plaud.recordings` returning two distinguishable nonempty pages, continuation across a fresh harness instance,
-  wrong-alias and wrong-owner cursor refusal with no list read, personal isolation and no lost recording ids;
+  consumption of the final cursor after another restart returning the exact empty page or the exact added record,
+  wrong-alias and wrong-owner cursor refusal with no list read, personal isolation, unchanged provider state and no
+  lost recording ids;
 - host-local `accounts_list`, `accounts_add` and `accounts_remove`: declined asks change nothing, approved add and
-  remove change the complete alias list and MCP servers while sibling entries stay identical, removed and static or
-  unknown removals are refused without fallthrough, and no provider call or provider effect is fabricated for those
-  local changes.
+  remove change the complete alias list and MCP servers while sibling entries stay identical, durable scratch storage
+  preserves an approved add as three servers across reopen and an approved removal as two across another reopen, and
+  declined, static and unknown removals are refused after reopen without fallthrough, provider calls or fabricated
+  provider effects.
 
 The historical unproven paths map to these focused proofs: `cursor-persistence` for `capabilities.methods.events_list`
 (`plaud.recordings`), `rpc-confirmation` for `capabilities.methods.accounts_remove` with the fixture's valid

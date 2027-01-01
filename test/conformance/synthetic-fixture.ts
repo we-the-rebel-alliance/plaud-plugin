@@ -11,6 +11,7 @@
  * exposes the same adapter functions directly and accepts newer-kit `options` and `mcpStatus` values as opt-in controls.
  */
 import {
+  isTrustedSyntheticFixture,
   syntheticProviderFixture,
   type SyntheticAccountSpec,
   type SyntheticAsk,
@@ -137,28 +138,34 @@ function createState(): FixtureState {
   }
 }
 
-const ACCOUNTS: readonly SyntheticAccountSpec[] = [
-  { alias: "work", profile: {}, credential: "synthetic-plaud-work" },
-  { alias: "personal", profile: {}, credential: "synthetic-plaud-personal" },
-]
+function createAccounts(): SyntheticAccountSpec[] {
+  return [
+    { alias: "work", profile: {}, credential: "synthetic-plaud-work" },
+    { alias: "personal", profile: {}, credential: "synthetic-plaud-personal" },
+  ]
+}
 
-const MCP_TOOLS: readonly SyntheticMcpTool[] = [
-  { name: "get_current_user", mutating: false, arguments: {} },
-  { name: "list_files", mutating: false, arguments: { date_from: "2026-11-01", date_to: "2026-11-30", page: 1, page_size: 20 } },
-  { name: "get_file", mutating: false, arguments: { file_id: "w-1" } },
-  { name: "get_note", mutating: false, arguments: { file_id: "w-1" } },
-  { name: "get_transcript", mutating: false, arguments: { file_id: "w-1", block: "transaction", limit: 500 } },
-]
+function createMcpTools(): SyntheticMcpTool[] {
+  return [
+    { name: "get_current_user", mutating: false, arguments: {} },
+    { name: "list_files", mutating: false, arguments: { date_from: "2026-11-01", date_to: "2026-11-30", page: 1, page_size: 20 } },
+    { name: "get_file", mutating: false, arguments: { file_id: "w-1" } },
+    { name: "get_note", mutating: false, arguments: { file_id: "w-1" } },
+    { name: "get_transcript", mutating: false, arguments: { file_id: "w-1", block: "transaction", limit: 500 } },
+  ]
+}
 
-const INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-  status: {},
-  accounts_list: {},
-  accounts_add: { alias: "fixturetemp", label: "Fixture temporary" },
-  accounts_remove: { alias: "fixturetemp" },
-  probe: { source: "recordings" },
-  events_list: { source: "recordings", since: "2026-11-01T00:00:00.000Z", limit: 1 },
-  recent: { limit: 2 },
-  plan_export: { recordingId: "w-1", kind: "note" },
+function createInputs(): Record<string, Record<string, unknown>> {
+  return {
+    status: {},
+    accounts_list: {},
+    accounts_add: { alias: "fixturetemp", label: "Fixture temporary" },
+    accounts_remove: { alias: "fixturetemp" },
+    probe: { source: "recordings" },
+    events_list: { source: "recordings", since: "2026-11-01T00:00:00.000Z", limit: 1 },
+    recent: { limit: 2 },
+    plan_export: { recordingId: "w-1", kind: "note" },
+  }
 }
 
 type JsonRecord = Record<string, unknown>
@@ -167,6 +174,58 @@ const isRecord = (value: unknown): value is JsonRecord => typeof value === "obje
 
 function invalid(what: string): never {
   throw new Error(`INPUT_INVALID: ${what}. Next step: pass valid synthetic Plaud fixture arguments.`)
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === undefined) return "undefined"
+  if (value === null) return "null"
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(",")}]`
+  if (typeof value === "object") {
+    const record = value as JsonRecord
+    return `{${Object.keys(record)
+      .sort()
+      .filter((key) => record[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(",")}}`
+  }
+  return JSON.stringify(value)
+}
+
+function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+  if (typeof value !== "object" || value === null) return value
+  if (seen.has(value)) return value
+  seen.add(value)
+  for (const child of Object.values(value)) deepFreeze(child, seen)
+  return Object.freeze(value)
+}
+
+function copiedJson(value: unknown, what: string): unknown {
+  try {
+    return structuredClone(value)
+  } catch {
+    invalid(`${what} must be JSON-serializable`)
+  }
+}
+
+function exactKeys(value: JsonRecord, keys: readonly string[], what: string): void {
+  const actual = Object.keys(value).sort()
+  const expected = [...keys].sort()
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
+    invalid(`${what} must have exactly the keys ${expected.join(", ")}`)
+  }
+}
+
+function allowedKeys(value: JsonRecord, keys: readonly string[], what: string): void {
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) invalid(`${what} does not accept key ${key}`)
+  }
+}
+
+function textField(value: unknown, what: string): string {
+  if (typeof value !== "string" || value.trim() === "" || value.trim() !== value || /[\p{Cc}\p{Cf}]/u.test(value)) {
+    invalid(`${what} must be a non-empty trimmed string without control characters`)
+  }
+  return value
 }
 
 function exactArguments(args: unknown, tool: ToolName, allowed: readonly string[], required: readonly string[] = []): JsonRecord {
@@ -186,9 +245,21 @@ function textArgument(args: JsonRecord, key: string): string {
   return value
 }
 
+function calendarDate(year: number, month: number, day: number): number | undefined {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return undefined
+  if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return undefined
+  const stamp = Date.UTC(year, month - 1, day)
+  const date = new Date(stamp)
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined
+  return stamp
+}
+
 function isoDate(value: unknown, key: string): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) invalid(`${key} must be a UTC date in YYYY-MM-DD form`)
-  if (!Number.isFinite(Date.parse(`${value}T00:00:00Z`))) invalid(`${key} must be a real date`)
+  if (typeof value !== "string") invalid(`${key} must be a UTC date in YYYY-MM-DD form`)
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (match === null) invalid(`${key} must be a UTC date in YYYY-MM-DD form`)
+  const stamp = calendarDate(Number(match[1]), Number(match[2]), Number(match[3]))
+  if (stamp === undefined) invalid(`${key} must be a real calendar date`)
   return value
 }
 
@@ -199,57 +270,104 @@ function wholeNumber(value: unknown, key: string, minimum: number, maximum = Num
   return value
 }
 
-function parsePlaudTime(value: string): number {
-  const parsed = Date.parse(/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value) ? `${value}Z` : value)
-  if (!Number.isFinite(parsed)) invalid("the fixture state holds an invalid recording timestamp")
-  return parsed
+function parsePlaudTime(value: unknown, what: string): number {
+  if (typeof value !== "string") invalid(`${what} must be a Plaud ISO timestamp`)
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(value)
+  if (match === null) invalid(`${what} must be a Plaud ISO timestamp without a zone`)
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = Number(match[6])
+  if (calendarDate(year, month, day) === undefined || hour > 23 || minute > 59 || second > 59) {
+    invalid(`${what} must be a real calendar date and time`)
+  }
+  const millis = match[7] === undefined ? 0 : Number(match[7].padEnd(3, "0"))
+  return Date.UTC(year, month - 1, day, hour, minute, second, millis)
+}
+
+function validateTranscriptSegments(block: TranscriptBlock, segments: unknown, what: string): void {
+  if (!Array.isArray(segments) || segments.length === 0) invalid(`${what}.${block} must be a non-empty list`)
+  for (const [index, raw] of segments.entries()) {
+    if (!isRecord(raw)) invalid(`${what}.${block}[${index}] must be an object`)
+    const where = `${what}.${block}[${index}]`
+    if (block === "outline") {
+      exactKeys(raw, ["start_time", "end_time", "topic"], where)
+      const start = wholeNumber(raw["start_time"], `${where}.start_time`, 0)
+      const end = wholeNumber(raw["end_time"], `${where}.end_time`, start)
+      if (end < start) invalid(`${where}.end_time must not be before start_time`)
+      textField(raw["topic"], `${where}.topic`)
+      continue
+    }
+    if (block === "mark_memo") {
+      exactKeys(raw, ["start_time", "end_time", "content"], where)
+      const start = wholeNumber(raw["start_time"], `${where}.start_time`, 0)
+      const end = wholeNumber(raw["end_time"], `${where}.end_time`, start)
+      if (end < start) invalid(`${where}.end_time must not be before start_time`)
+      textField(raw["content"], `${where}.content`)
+      continue
+    }
+    exactKeys(raw, ["start_time", "end_time", "content", "speaker"], where)
+    const start = wholeNumber(raw["start_time"], `${where}.start_time`, 0)
+    const end = wholeNumber(raw["end_time"], `${where}.end_time`, start)
+    if (end < start) invalid(`${where}.end_time must not be before start_time`)
+    textField(raw["content"], `${where}.content`)
+    textField(raw["speaker"], `${where}.speaker`)
+  }
 }
 
 function validateState(state: Record<string, unknown>): FixtureState {
+  if (!isRecord(state)) invalid("fixture state must be an object")
+  exactKeys(state, ["accounts"], "fixture state")
   const accounts = state["accounts"]
   if (!isRecord(accounts)) invalid("fixture state accounts must be an object")
-  const keys = Object.keys(accounts).sort()
-  if (keys.length !== ALIASES.length || keys.some((key, index) => key !== [...ALIASES].sort()[index])) {
-    invalid("fixture state must hold exactly the work and personal accounts")
-  }
+  exactKeys(accounts, ALIASES, "fixture state accounts")
   for (const alias of ALIASES) {
     const account = accounts[alias]
     if (!isRecord(account)) invalid(`fixture state account ${alias} must be an object`)
+    exactKeys(account, ["owner", "recordings"], `fixture state account ${alias}`)
     const owner = account["owner"]
-    if (!isRecord(owner) || typeof owner["id"] !== "string" || owner["id"] === "" || typeof owner["nickname"] !== "string" || owner["nickname"] === "") {
-      invalid(`fixture state account ${alias} owner is malformed`)
-    }
+    if (!isRecord(owner)) invalid(`fixture state account ${alias} owner must be an object`)
+    exactKeys(owner, ["id", "nickname"], `fixture state account ${alias} owner`)
+    textField(owner["id"], `fixture state account ${alias} owner.id`)
+    textField(owner["nickname"], `fixture state account ${alias} owner.nickname`)
     const recordings = account["recordings"]
-    if (!Array.isArray(recordings)) invalid(`fixture state account ${alias} recordings must be a list`)
+    if (!Array.isArray(recordings) || recordings.length === 0) invalid(`fixture state account ${alias} recordings must be a non-empty list`)
     const ids = new Set<string>()
     for (const [index, item] of recordings.entries()) {
       if (!isRecord(item)) invalid(`fixture state account ${alias} recording ${index} must be an object`)
+      const where = `fixture state account ${alias} recording ${index}`
+      exactKeys(item, ["id", "name", "start_at", "created_at", "duration", "audio", "note_tabs", "transcript"], where)
       const id = item["id"]
-      if (typeof id !== "string" || id.trim() !== id || id === "" || ids.has(id)) invalid(`fixture state account ${alias} has an invalid or duplicate recording id`)
-      ids.add(id)
-      if (typeof item["name"] !== "string" || typeof item["start_at"] !== "string" || typeof item["created_at"] !== "string" || typeof item["duration"] !== "number") {
-        invalid(`fixture state account ${alias} recording ${id} metadata is malformed`)
+      if (typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id) || ids.has(id)) {
+        invalid(`${where}.id must be a unique safe recording id`)
       }
-      parsePlaudTime(item["start_at"])
-      parsePlaudTime(item["created_at"])
-      if (!Number.isSafeInteger(item["duration"]) || item["duration"] < 0) invalid(`fixture state account ${alias} recording ${id} duration is malformed`)
-      if (typeof item["audio"] !== "string") invalid(`fixture state account ${alias} recording ${id} audio is malformed`)
+      ids.add(id)
+      textField(item["name"], `${where}.name`)
+      parsePlaudTime(item["start_at"], `${where}.start_at`)
+      parsePlaudTime(item["created_at"], `${where}.created_at`)
+      wholeNumber(item["duration"], `${where}.duration`, 0)
+      if (typeof item["audio"] !== "string" || item["audio"].length === 0) invalid(`${where}.audio must be a non-empty string`)
       const noteTabs = item["note_tabs"]
-      if (!Array.isArray(noteTabs)) invalid(`fixture state account ${alias} recording ${id} note tabs must be a list`)
-      for (const tab of noteTabs) {
-        if (!isRecord(tab) || typeof tab["data_id"] !== "string" || typeof tab["data_type"] !== "string" || typeof tab["data_tab_name"] !== "string" || typeof tab["data_content"] !== "string" || typeof tab["data_error_code"] !== "number") {
-          invalid(`fixture state account ${alias} recording ${id} note tab is malformed`)
-        }
+      if (!Array.isArray(noteTabs) || noteTabs.length === 0) invalid(`${where}.note_tabs must be a non-empty list`)
+      const tabIds = new Set<string>()
+      for (const [tabIndex, tab] of noteTabs.entries()) {
+        if (!isRecord(tab)) invalid(`${where}.note_tabs[${tabIndex}] must be an object`)
+        const tabWhere = `${where}.note_tabs[${tabIndex}]`
+        exactKeys(tab, ["data_id", "data_type", "data_tab_name", "data_content", "data_error_code"], tabWhere)
+        const tabId = textField(tab["data_id"], `${tabWhere}.data_id`)
+        if (tabIds.has(tabId)) invalid(`${tabWhere}.data_id must be unique in the recording`)
+        tabIds.add(tabId)
+        textField(tab["data_type"], `${tabWhere}.data_type`)
+        textField(tab["data_tab_name"], `${tabWhere}.data_tab_name`)
+        textField(tab["data_content"], `${tabWhere}.data_content`)
+        wholeNumber(tab["data_error_code"], `${tabWhere}.data_error_code`, 0)
       }
       const transcriptRecord = item["transcript"]
-      if (!isRecord(transcriptRecord)) invalid(`fixture state account ${alias} recording ${id} transcript must be an object`)
-      for (const block of TRANSCRIPT_BLOCKS) {
-        const segments = transcriptRecord[block]
-        if (!Array.isArray(segments)) invalid(`fixture state account ${alias} recording ${id} lacks transcript block ${block}`)
-        for (const segment of segments) {
-          if (!isRecord(segment) || typeof segment["start_time"] !== "number") invalid(`fixture state account ${alias} recording ${id} transcript segment is malformed`)
-        }
-      }
+      if (!isRecord(transcriptRecord)) invalid(`${where}.transcript must be an object`)
+      exactKeys(transcriptRecord, TRANSCRIPT_BLOCKS, `${where}.transcript`)
+      for (const block of TRANSCRIPT_BLOCKS) validateTranscriptSegments(block, transcriptRecord[block], `${where}.transcript`)
     }
   }
   return state as unknown as FixtureState
@@ -283,12 +401,14 @@ function filePayload(state: FixtureState, account: Alias, fileId: string): JsonR
 /** Execute one of Plaud's five raw MCP tools against the mutable fixture state with strict account, server and argument routing. */
 export async function callPlaudMcp(call: SyntheticMcpCall, context: SyntheticProviderContext): Promise<unknown> {
   if (!isRecord(call)) invalid("the mock MCP call must be an object")
+  allowedKeys(call as unknown as JsonRecord, ["server", "account", "tool", "arguments"], "the mock MCP call")
   if (typeof call.tool !== "string" || !(TOOL_NAMES as readonly string[]).includes(call.tool)) {
     invalid(`the Plaud fixture has no tool ${String(call.tool)}`)
   }
   const tool = call.tool as ToolName
   if (typeof call.server !== "string" || call.server === "") invalid("the mock MCP server name is required")
-  const account = accountOf(call.account ?? context.account) as Alias
+  const rawAccount = Object.hasOwn(call, "account") ? call.account : context.account
+  const account = accountOf(rawAccount) as Alias
   if (context.account !== undefined && context.account !== account) {
     invalid(`the MCP call account ${account} does not match the active account ${context.account}`)
   }
@@ -310,10 +430,10 @@ export async function callPlaudMcp(call: SyntheticMcpCall, context: SyntheticPro
     const pageSize = args["page_size"] === undefined ? 20 : wholeNumber(args["page_size"], "page_size", 10)
     const all = state.accounts[account].recordings
       .filter((item) => {
-        const time = parsePlaudTime(item.start_at)
+        const time = parsePlaudTime(item.start_at, "fixture state recording start_at")
         return time >= from && time <= to
       })
-      .sort((left, right) => parsePlaudTime(left.start_at) - parsePlaudTime(right.start_at) || left.id.localeCompare(right.id))
+      .sort((left, right) => parsePlaudTime(left.start_at, "fixture state recording start_at") - parsePlaudTime(right.start_at, "fixture state recording start_at") || left.id.localeCompare(right.id))
     const data = all.slice((page - 1) * pageSize, page * pageSize).map((item) => ({
       id: item.id,
       name: item.name,
@@ -335,7 +455,7 @@ export async function callPlaudMcp(call: SyntheticMcpCall, context: SyntheticPro
   const args = exactArguments(call.arguments, tool, ["file_id", "block", "limit", "cursor"], ["file_id"])
   const fileId = textArgument(args, "file_id")
   const item = recordingOf(state, account, fileId)
-  const blockValue = args["block"] ?? "transaction"
+  const blockValue = args["block"] === undefined ? "transaction" : args["block"]
   if (typeof blockValue !== "string" || !(TRANSCRIPT_BLOCKS as readonly string[]).includes(blockValue)) {
     invalid(`block must be one of ${TRANSCRIPT_BLOCKS.join(", ")}`)
   }
@@ -363,7 +483,14 @@ export async function callPlaudMcp(call: SyntheticMcpCall, context: SyntheticPro
 
 /** Serve the fixture's synthetic audio bytes for the exact signed-link path and account, with no effect or state write. */
 export async function fetchPlaudAudio(request: SyntheticFetchRequest, context: SyntheticProviderContext): Promise<SyntheticFetchResponse> {
-  if (!isRecord(request) || String(request.method).toUpperCase() !== "GET") invalid("audio fetch must be a GET request")
+  if (!isRecord(request)) invalid("audio fetch must be an object")
+  allowedKeys(request as unknown as JsonRecord, ["url", "method", "headers", "body", "json", "account"], "audio fetch request")
+  if (typeof request.method !== "string" || request.method.toUpperCase() !== "GET") invalid("audio fetch must be a GET request")
+  if (typeof request.body !== "string" || request.body !== "") invalid("audio fetch must not carry a body")
+  if (request.json !== undefined && request.json !== null) invalid("audio fetch must not carry a JSON body")
+  if (!isRecord(request.headers) || Object.values(request.headers).some((value) => typeof value !== "string")) {
+    invalid("audio fetch headers must be a map of strings")
+  }
   if (typeof request.url !== "string") invalid("audio fetch needs a URL")
   const url = URL.parse(request.url)
   if (url === null || url.origin !== "https://files.plaud.test" || url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "") {
@@ -372,6 +499,7 @@ export async function fetchPlaudAudio(request: SyntheticFetchRequest, context: S
   const match = /^\/audio\/(work|personal)\/([A-Za-z0-9][A-Za-z0-9._-]{0,199})\.mp3$/.exec(url.pathname)
   if (match === null) invalid("audio fetch URL is not a fixture audio URL")
   const account = match[1] as Alias
+  if (request.account !== undefined && request.account !== account) invalid(`the audio fetch request account does not match the URL account ${account}`)
   if (context.account !== undefined && context.account !== account) invalid(`the audio fetch account ${account} does not match the active account ${context.account}`)
   const state = validateState(context.state)
   const item = recordingOf(state, account, match[2] ?? "")
@@ -387,9 +515,41 @@ export function answerPlaudAsk(ask: SyntheticAsk): SyntheticAskDecision {
   return ask.probe === "refusal" ? "deny" : "approve"
 }
 
+function buildSpec(controls: {
+  readonly options?: Readonly<Record<string, unknown>> | undefined
+  readonly mcpStatus?: Readonly<Record<string, unknown>> | undefined
+}): Record<string, unknown> {
+  const spec: Record<string, unknown> = {
+    plugin: "plaud",
+    accounts: createAccounts(),
+    state: createState(),
+    inputs: createInputs(),
+    expectedEffects: {},
+    fetch: fetchPlaudAudio,
+    mcp: { tools: createMcpTools(), call: callPlaudMcp },
+    answerAsk: answerPlaudAsk,
+  }
+  if (controls.options !== undefined) spec["options"] = copiedJson(controls.options, "options")
+  if (controls.mcpStatus !== undefined) spec["mcpStatus"] = copiedJson(controls.mcpStatus, "mcpStatus")
+  return spec
+}
+
+function fixtureProblems(fixture: SyntheticProviderFixture, reference: Record<string, unknown>): string[] {
+  const actual = fixture as unknown as Record<string, unknown>
+  const problems: string[] = []
+  if (actual["kind"] !== "synthetic-provider-fixture") problems.push("kind")
+  for (const field of ["plugin", "accounts", "state", "inputs", "expectedEffects"]) {
+    if (canonicalJson(actual[field]) !== canonicalJson(reference[field])) problems.push(field)
+  }
+  if (Object.hasOwn(actual, "options") && canonicalJson(actual["options"]) !== canonicalJson(reference["options"] ?? {})) problems.push("options")
+  if (Object.hasOwn(actual, "mcpStatus") && canonicalJson(actual["mcpStatus"]) !== canonicalJson(reference["mcpStatus"] ?? {})) problems.push("mcpStatus")
+  return problems
+}
+
 /**
  * Create the trusted Plaud synthetic provider fixture through an injectable public factory. The optional controls add
  * the newer kit's plugin-specific non-secret options and controlled MCP connection statuses only when the caller opts in.
+ * Every call builds a fresh independent reference and factory input, then verifies the returned trusted fixture.
  */
 export function createFixture(
   factory: (spec: SyntheticProviderFixtureSpec) => SyntheticProviderFixture = syntheticProviderFixture,
@@ -398,17 +558,15 @@ export function createFixture(
     readonly mcpStatus?: Readonly<Record<string, unknown>> | undefined
   } = {},
 ): SyntheticProviderFixture {
-  const spec: Record<string, unknown> = {
-    plugin: "plaud",
-    accounts: ACCOUNTS,
-    state: createState(),
-    inputs: INPUTS,
-    expectedEffects: {},
-    fetch: fetchPlaudAudio,
-    mcp: { tools: MCP_TOOLS, call: callPlaudMcp },
-    answerAsk: answerPlaudAsk,
+  const reference = deepFreeze(buildSpec(controls))
+  const input = buildSpec(controls)
+  const fixture = factory(input as unknown as SyntheticProviderFixtureSpec)
+  if (!isTrustedSyntheticFixture(fixture)) {
+    throw new Error("SYNTHETIC_FIXTURE_UNTRUSTED: the injected factory did not return a trusted syntheticProviderFixture value. Next step: return the matching public factory value.")
   }
-  if (controls.options !== undefined) spec["options"] = controls.options
-  if (controls.mcpStatus !== undefined) spec["mcpStatus"] = controls.mcpStatus
-  return factory(spec as unknown as SyntheticProviderFixtureSpec)
+  const problems = fixtureProblems(fixture, reference)
+  if (problems.length > 0) {
+    throw new Error(`SYNTHETIC_FIXTURE_INVALID: the injected factory returned a fixture that does not match the Plaud fixture specification (${problems.join(", ")}). Next step: build the fixture from the supplied spec with the matching public factory.`)
+  }
+  return fixture
 }
