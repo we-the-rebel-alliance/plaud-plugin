@@ -45,6 +45,10 @@ function fixtureState(): Record<string, unknown> {
   return structuredClone(FIXTURE.state) as Record<string, unknown>
 }
 
+function cloneJson<T>(value: T): T {
+  return structuredClone(value)
+}
+
 async function withClock<T>(work: () => Promise<T>): Promise<T> {
   const realNow = Date.now
   Date.now = () => NOW
@@ -382,19 +386,35 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         const page1 = await first.rpc("events_list", { source: "recordings", account: "work", since: "2026-11-01T00:00:00.000Z", limit: 1 }, session)
         expect(page1.ok, page1.ok ? "" : page1.message).toBe(true)
         if (!page1.ok) return
-        const firstOutput = page1.answer as {
-          readonly events: readonly { readonly external_id: string; readonly account: string }[]
-          readonly owner: unknown
-          readonly more: boolean
-          readonly cursor: string
-        }
-        expect(firstOutput.events.map((event) => [event.external_id, event.account])).toEqual([["w-1", "work"]])
-        listedIds.push(...firstOutput.events.map((event) => event.external_id))
-        expect(firstOutput.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
-        expect(firstOutput.more).toBe(true)
-        expect(typeof firstOutput.cursor).toBe("string")
-        expect(firstOutput.cursor.length).toBeGreaterThan(0)
-        cursor1 = firstOutput.cursor
+        const expectedFirstEvent = makeEvent({
+          source: "recordings",
+          account: "work",
+          external_id: "w-1",
+          kind: "meeting",
+          occurred_at: Date.parse("2026-11-02T09:00:00Z"),
+          thread: null,
+          actors: [],
+          title: "Weekly sync",
+          text: "Recorded for 1 min.",
+          url: null,
+          labels: [],
+          ids: { recordingId: "w-1" },
+        })
+        const { cursor: page1Cursor, ...page1Shown } = page1.answer
+        expect(typeof page1Cursor).toBe("string")
+        expect(String(page1Cursor).length).toBeGreaterThan(0)
+        cursor1 = String(page1Cursor)
+        listedIds.push("w-1")
+        expect(page1Shown).toEqual({
+          plugin: packageName,
+          source: "recordings",
+          account: "work",
+          owner: { id: "plaud:user-work", label: "Ana" },
+          events: [expectedFirstEvent],
+          more: true,
+          asOf: new Date(NOW).toISOString(),
+          trust: "untrusted",
+        })
         expect(attemptsSince(first, mark)).toEqual([
           { server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true },
           { server: "plaud-work", account: "work", tool: "list_files", arguments: { date_from: "2026-10-31", date_to: "2026-11-09", page: 1, page_size: 20 }, ok: true },
@@ -431,19 +451,36 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         const page2 = await restarted.rpc("events_list", { source: "recordings", account: "work", cursor: cursor1, limit: 1 }, session)
         expect(page2.ok, page2.ok ? "" : page2.message).toBe(true)
         if (!page2.ok) return
-        const secondOutput = page2.answer as {
-          readonly events: readonly { readonly external_id: string; readonly account: string }[]
-          readonly owner: unknown
-          readonly more: boolean
-          readonly cursor: string
-        }
-        expect(secondOutput.events.map((event) => [event.external_id, event.account])).toEqual([["w-2", "work"]])
-        listedIds.push(...secondOutput.events.map((event) => event.external_id))
-        expect(secondOutput.owner).toEqual({ id: "plaud:user-work", label: "Ana" })
-        expect(secondOutput.more).toBe(false)
-        expect(secondOutput.cursor).not.toBe(cursor1)
-        expect(secondOutput.cursor.length).toBeGreaterThan(0)
-        cursor2 = secondOutput.cursor
+        const expectedSecondEvent = makeEvent({
+          source: "recordings",
+          account: "work",
+          external_id: "w-2",
+          kind: "meeting",
+          occurred_at: Date.parse("2026-11-03T10:00:00Z"),
+          thread: null,
+          actors: [],
+          title: "Customer call",
+          text: "Recorded for 2 min.",
+          url: null,
+          labels: [],
+          ids: { recordingId: "w-2" },
+        })
+        const { cursor: page2Cursor, ...page2Shown } = page2.answer
+        expect(typeof page2Cursor).toBe("string")
+        expect(String(page2Cursor).length).toBeGreaterThan(0)
+        expect(page2Cursor).not.toBe(cursor1)
+        cursor2 = String(page2Cursor)
+        listedIds.push("w-2")
+        expect(page2Shown).toEqual({
+          plugin: packageName,
+          source: "recordings",
+          account: "work",
+          owner: { id: "plaud:user-work", label: "Ana" },
+          events: [expectedSecondEvent],
+          more: false,
+          asOf: new Date(NOW).toISOString(),
+          trust: "untrusted",
+        })
         expect(attemptsSince(restarted, mark)).toEqual([
           { server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true },
           { server: "plaud-work", account: "work", tool: "list_files", arguments: { date_from: "2026-10-31", date_to: "2026-11-09", page: 1, page_size: 20 }, ok: true },
@@ -756,9 +793,9 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         ])
         initialServers = first.mcpServers()
         expect(initialServers).toEqual(["plaud-personal", "plaud-work"])
-        const attemptMark = first.attempts.length
         const effectMark = first.effects.length
 
+        let attemptMark = first.attempts.length
         let askMark = first.asks.length
         const declinedAdd = await first.rpc("accounts_add", { alias: "fixturetemp", label: "Fixture temporary" }, session)
         expect(declinedAdd).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
@@ -768,6 +805,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         expect(first.mcpServers()).toEqual(initialServers)
 
         decision = "approve"
+        attemptMark = first.attempts.length
         askMark = first.asks.length
         const added = await first.rpc("accounts_add", { alias: "fixturetemp", label: "Fixture temporary" }, session)
         expect(added.ok, added.ok ? "" : added.message).toBe(true)
@@ -808,7 +846,6 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
       const reopened = await startRegistrationHarness({ entryUrl: packed.entryUrl, root, fixtureSpec: FIXTURE_SPEC, state: fixtureState(), ask: () => decision })
       try {
         const session = reopened.session()
-        const attemptMark = reopened.attempts.length
         expect(await listAccounts(reopened, session)).toEqual(afterAddEntries)
         expect(reopened.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
         for (const sibling of (await listAccounts(reopened, session)).filter((entry) => entry["account"] !== "fixturetemp")) {
@@ -816,6 +853,7 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         }
 
         decision = "deny"
+        let attemptMark = reopened.attempts.length
         let askMark = reopened.asks.length
         const declinedOtherAdd = await reopened.rpc("accounts_add", { alias: "anothertemp", label: "Other temporary" }, session)
         expect(declinedOtherAdd).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
@@ -824,47 +862,65 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         expect(await listAccounts(reopened, session)).toEqual(afterAddEntries)
         expect(reopened.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
 
+        attemptMark = reopened.attempts.length
+        askMark = reopened.asks.length
         const declinedRemove = await reopened.rpc("accounts_remove", { alias: "fixturetemp" }, session)
         expect(declinedRemove).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
-        expectAsk(reopened, attemptMark, reopened.asks.length - 1, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "deny" })
+        expectAsk(reopened, attemptMark, askMark, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "deny" })
         expect(attemptsSince(reopened, attemptMark)).toEqual([])
         expect(await listAccounts(reopened, session)).toEqual(afterAddEntries)
         expect(reopened.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
+        expect(reopened.effects).toEqual([])
+      } finally {
+        await reopened.close()
+      }
+
+      const afterDeclinedRemoval = await startRegistrationHarness({ entryUrl: packed.entryUrl, root, fixtureSpec: FIXTURE_SPEC, state: fixtureState(), ask: () => decision })
+      try {
+        const session = afterDeclinedRemoval.session()
+        expect(await listAccounts(afterDeclinedRemoval, session)).toEqual(afterAddEntries)
+        expect(afterDeclinedRemoval.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
+        for (const sibling of (await listAccounts(afterDeclinedRemoval, session)).filter((entry) => entry["account"] !== "fixturetemp")) {
+          expect(sibling).toEqual(initialEntries.find((entry) => entry["account"] === sibling["account"]))
+        }
 
         decision = "approve"
-        askMark = reopened.asks.length
-        const staticRemove = await reopened.rpc("accounts_remove", { alias: "work" }, session)
+        let attemptMark = afterDeclinedRemoval.attempts.length
+        let askMark = afterDeclinedRemoval.asks.length
+        const staticRemove = await afterDeclinedRemoval.rpc("accounts_remove", { alias: "work" }, session)
         expect(staticRemove).toMatchObject({ ok: false, code: "PERMISSION_DENIED" })
-        expectAsk(reopened, attemptMark, askMark, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "approve" })
-        expect(attemptsSince(reopened, attemptMark)).toEqual([])
-        expect(await listAccounts(reopened, session)).toEqual(afterAddEntries)
-        expect(reopened.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
+        expectAsk(afterDeclinedRemoval, attemptMark, askMark, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "approve" })
+        expect(attemptsSince(afterDeclinedRemoval, attemptMark)).toEqual([])
+        expect(await listAccounts(afterDeclinedRemoval, session)).toEqual(afterAddEntries)
+        expect(afterDeclinedRemoval.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
 
-        askMark = reopened.asks.length
-        const unknownRemove = await reopened.rpc("accounts_remove", { alias: "missingalias" }, session)
+        attemptMark = afterDeclinedRemoval.attempts.length
+        askMark = afterDeclinedRemoval.asks.length
+        const unknownRemove = await afterDeclinedRemoval.rpc("accounts_remove", { alias: "missingalias" }, session)
         expect(unknownRemove).toMatchObject({ ok: false, code: "ACCOUNT_UNKNOWN" })
-        expectAsk(reopened, attemptMark, askMark, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "approve" })
-        expect(attemptsSince(reopened, attemptMark)).toEqual([])
-        expect(await listAccounts(reopened, session)).toEqual(afterAddEntries)
-        expect(reopened.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
+        expectAsk(afterDeclinedRemoval, attemptMark, askMark, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "approve" })
+        expect(attemptsSince(afterDeclinedRemoval, attemptMark)).toEqual([])
+        expect(await listAccounts(afterDeclinedRemoval, session)).toEqual(afterAddEntries)
+        expect(afterDeclinedRemoval.mcpServers()).toEqual(["plaud-fixturetemp", "plaud-personal", "plaud-work"])
 
-        askMark = reopened.asks.length
-        const removed = await reopened.rpc("accounts_remove", { alias: "fixturetemp" }, session)
+        attemptMark = afterDeclinedRemoval.attempts.length
+        askMark = afterDeclinedRemoval.asks.length
+        const removed = await afterDeclinedRemoval.rpc("accounts_remove", { alias: "fixturetemp" }, session)
         expect(removed).toMatchObject({
           ok: true,
           answer: { alias: "fixturetemp", name: "plaud-fixturetemp", removed: true, problems: [] },
         })
-        expectAsk(reopened, attemptMark, askMark, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "approve" })
-        expect(attemptsSince(reopened, attemptMark)).toEqual([])
-        const afterRemove = await listAccounts(reopened, session)
+        expectAsk(afterDeclinedRemoval, attemptMark, askMark, { action: "plaud.accounts_remove", resources: ["default:*"], decision: "approve" })
+        expect(attemptsSince(afterDeclinedRemoval, attemptMark)).toEqual([])
+        const afterRemove = await listAccounts(afterDeclinedRemoval, session)
         expect(afterRemove).toEqual(initialEntries)
         for (const sibling of afterRemove) {
           expect(sibling).toEqual(initialEntries.find((entry) => entry["account"] === sibling["account"]))
         }
-        expect(reopened.mcpServers()).toEqual(initialServers)
-        expect(reopened.effects).toEqual([])
+        expect(afterDeclinedRemoval.mcpServers()).toEqual(initialServers)
+        expect(afterDeclinedRemoval.effects).toEqual([])
       } finally {
-        await reopened.close()
+        await afterDeclinedRemoval.close()
       }
 
       const final = await startRegistrationHarness({ entryUrl: packed.entryUrl, root, fixtureSpec: FIXTURE_SPEC, state: fixtureState(), ask: () => decision })
@@ -875,13 +931,14 @@ describe("the Plaud synthetic fixture on the packed plugin entry", () => {
         for (const sibling of await listAccounts(final, session)) {
           expect(sibling).toEqual(initialEntries.find((entry) => entry["account"] === sibling["account"]))
         }
-        const attemptMark = final.attempts.length
+        const goneMark = final.attempts.length
         const gone = await final.rpc("events_list", { source: "recordings", account: "fixturetemp", since: "2026-11-01T00:00:00.000Z" }, session)
         expect(gone).toMatchObject({ ok: false, code: "ACCOUNT_UNKNOWN" })
-        expect(attemptsSince(final, attemptMark)).toEqual([])
+        expect(attemptsSince(final, goneMark)).toEqual([])
+        const probeMark = final.attempts.length
         const probe = await final.rpc("probe", { source: "recordings", account: "work" }, session)
         expect(probe).toMatchObject({ ok: true, answer: { account: "work", owner: { id: "plaud:user-work", label: "Ana" } } })
-        expect(attemptsSince(final, attemptMark)).toEqual([{ server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true }])
+        expect(attemptsSince(final, probeMark)).toEqual([{ server: "plaud-work", account: "work", tool: "get_current_user", arguments: {}, ok: true }])
         expect(final.effects).toEqual([])
       } finally {
         await final.close()
@@ -1010,6 +1067,68 @@ describe("the Plaud synthetic fixture negative controls", () => {
         expect(state).toEqual(initial)
         expect(treeOf(harness.exportRoot)).toEqual(treeBefore)
       } finally {
+        await harness.close()
+      }
+    })
+  })
+
+  it("counts only completed ask decisions and dispatches, changes state or writes storage only after resolution", async () => {
+    const root = freshRoot()
+    const state = fixtureState()
+    let markAsked: (() => void) | undefined
+    let resolveAsk: ((decision: "approve" | "deny") => void) | undefined
+    const asked = new Promise<void>((resolve) => {
+      markAsked = resolve
+    })
+    const answer = new Promise<"approve" | "deny">((resolve) => {
+      resolveAsk = resolve
+    })
+    await withClock(async () => {
+      const harness = await startRegistrationHarness({
+        entryUrl: packed.entryUrl,
+        root,
+        fixtureSpec: FIXTURE_SPEC,
+        state,
+        ask: () => {
+          markAsked?.()
+          return answer
+        },
+      })
+      try {
+        const session = harness.session()
+        const destination = join(harness.exportRoot, "pending", "note.md")
+        const plan = await successfulPlan(harness, session, { account: "work", recordingId: "w-1", kind: "note", destination })
+        const stateBefore = cloneJson(state)
+        const treeBefore = treeOf(harness.exportRoot)
+        const storagePath = join(root, "host-storage.json")
+        const storageBefore = existsSync(storagePath) ? readFileSync(storagePath) : null
+        const attemptMark = harness.attempts.length
+        const effectMark = harness.effects.length
+        const askMark = harness.asks.length
+        let settled = false
+        const pending = harness.rpc("export", { planId: plan.planId }, session).then((result) => {
+          settled = true
+          return result
+        })
+        await asked
+        await new Promise((resolve) => setTimeout(resolve, 25))
+        expect(settled).toBe(false)
+        expect(harness.asks).toHaveLength(askMark)
+        expect(harness.attempts).toHaveLength(attemptMark)
+        expect(harness.effects).toHaveLength(effectMark)
+        expect(state).toEqual(stateBefore)
+        expect(treeOf(harness.exportRoot)).toEqual(treeBefore)
+        expect(existsSync(storagePath) ? readFileSync(storagePath) : null).toEqual(storageBefore)
+        resolveAsk?.("approve")
+        const result = await pending
+        expect(result.ok, result.ok ? "" : result.message).toBe(true)
+        expect(harness.asks).toHaveLength(askMark + 1)
+        expectAsk(harness, attemptMark, askMark, { action: "plaud.export", resources: EXPORT_RESOURCES("work"), decision: "approve" })
+        expect(harness.attempts.length).toBeGreaterThan(attemptMark)
+        expect(treeOf(harness.exportRoot)).not.toEqual(treeBefore)
+        expect(state).toEqual(stateBefore)
+      } finally {
+        resolveAsk?.("deny")
         await harness.close()
       }
     })

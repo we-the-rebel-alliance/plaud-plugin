@@ -11,7 +11,6 @@
  * exposes the same adapter functions directly and accepts newer-kit `options` and `mcpStatus` values as opt-in controls.
  */
 import {
-  isTrustedSyntheticFixture,
   syntheticProviderFixture,
   type SyntheticAccountSpec,
   type SyntheticAsk,
@@ -424,7 +423,7 @@ export async function callPlaudMcp(call: SyntheticMcpCall, context: SyntheticPro
   if (tool === "list_files") {
     const args = exactArguments(call.arguments, tool, ["date_from", "date_to", "page", "page_size"])
     const from = args["date_from"] === undefined ? Number.NEGATIVE_INFINITY : Date.parse(`${isoDate(args["date_from"], "date_from")}T00:00:00Z`)
-    const to = args["date_to"] === undefined ? Number.POSITIVE_INFINITY : Date.parse(`${isoDate(args["date_to"], "date_to")}T23:59:59Z`)
+    const to = args["date_to"] === undefined ? Number.POSITIVE_INFINITY : Date.parse(`${isoDate(args["date_to"], "date_to")}T23:59:59.999Z`)
     if (from > to) invalid("date_from must not be after date_to")
     const page = args["page"] === undefined ? 1 : wholeNumber(args["page"], "page", 1)
     const pageSize = args["page_size"] === undefined ? 20 : wholeNumber(args["page_size"], "page_size", 10)
@@ -464,9 +463,12 @@ export async function callPlaudMcp(call: SyntheticMcpCall, context: SyntheticPro
   let offset = 0
   if (args["cursor"] !== undefined) {
     if (typeof args["cursor"] !== "string" || !/^cur_\d+$/.test(args["cursor"])) invalid("cursor must be a fixture transcript cursor")
-    offset = Number(args["cursor"].slice(4))
+    const parsed = Number(args["cursor"].slice(4))
+    if (!Number.isSafeInteger(parsed) || parsed < 0) invalid("cursor must be a fixture transcript cursor")
+    offset = parsed
   }
   const all = item.transcript[block]
+  if (offset >= all.length) invalid("cursor must be a fixture transcript cursor")
   const page = all.slice(offset, offset + limit)
   const next = offset + limit < all.length ? `cur_${offset + limit}` : null
   const envelope = {
@@ -537,6 +539,10 @@ function buildSpec(controls: {
 function fixtureProblems(fixture: SyntheticProviderFixture, reference: Record<string, unknown>): string[] {
   const actual = fixture as unknown as Record<string, unknown>
   const problems: string[] = []
+  const allowed = new Set(["kind", "plugin", "accounts", "state", "inputs", "expectedEffects", "options", "mcpStatus"])
+  for (const key of Object.keys(actual)) {
+    if (!allowed.has(key)) problems.push(key)
+  }
   if (actual["kind"] !== "synthetic-provider-fixture") problems.push("kind")
   for (const field of ["plugin", "accounts", "state", "inputs", "expectedEffects"]) {
     if (canonicalJson(actual[field]) !== canonicalJson(reference[field])) problems.push(field)
@@ -549,7 +555,8 @@ function fixtureProblems(fixture: SyntheticProviderFixture, reference: Record<st
 /**
  * Create the trusted Plaud synthetic provider fixture through an injectable public factory. The optional controls add
  * the newer kit's plugin-specific non-secret options and controlled MCP connection statuses only when the caller opts in.
- * Every call builds a fresh independent reference and factory input, then verifies the returned trusted fixture.
+ * Every call builds a fresh independent reference and factory input, then checks the returned public fixture fields
+ * without a local trust map so a separately loaded matching public factory keeps its caller-side identity.
  */
 export function createFixture(
   factory: (spec: SyntheticProviderFixtureSpec) => SyntheticProviderFixture = syntheticProviderFixture,
@@ -561,8 +568,8 @@ export function createFixture(
   const reference = deepFreeze(buildSpec(controls))
   const input = buildSpec(controls)
   const fixture = factory(input as unknown as SyntheticProviderFixtureSpec)
-  if (!isTrustedSyntheticFixture(fixture)) {
-    throw new Error("SYNTHETIC_FIXTURE_UNTRUSTED: the injected factory did not return a trusted syntheticProviderFixture value. Next step: return the matching public factory value.")
+  if (typeof fixture !== "object" || fixture === null || Array.isArray(fixture)) {
+    throw new Error("SYNTHETIC_FIXTURE_INVALID: the injected factory returned no fixture object. Next step: return the matching public factory value built from the supplied spec.")
   }
   const problems = fixtureProblems(fixture, reference)
   if (problems.length > 0) {

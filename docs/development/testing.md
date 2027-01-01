@@ -33,12 +33,15 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
 - `test/fixture.test.ts` replays `fixtures/conformance.json` through the handlers, so a changed answer fails the test
   instead of drifting from the recording.
 - `test/conformance-fixture.test.ts` proves the programmatic fixture in `test/conformance/synthetic-fixture.ts`:
-  trusted fixture identity checked by the independent conformance module, an independent immutable pre-invocation
-  reference compared with the actual factory fields and callbacks, fresh factory inputs that cannot contaminate later
-  fixtures, rejection of wrong plugin, plain or mutated factory results, two synthetic aliases, opt-in newer-kit
-  `options` and `mcpStatus` values, exact adapter answers for all five raw MCP tools, ordered refused and successful
-  attempts through the captured factory adapter, read-only effect counts, complete state validation including sibling
-  content, strict alias, server, null and date validation, malformed-call rejection and deterministic ask answers.
+  trust checked by the matching caller conformance instance including a genuinely separately loaded public factory,
+  an independent immutable pre-invocation reference compared with the actual factory fields, fresh factory inputs that
+  cannot contaminate later fixtures, rejection of wrong plugin, plain, extra-field or mutated factory results, two
+  synthetic aliases, opt-in newer-kit `options` and `mcpStatus` values, exact adapter answers for all five raw MCP
+  tools, ordered refused and successful attempts through the captured factory adapter, read-only effect counts,
+  complete state validation including sibling content, strict alias, server, null, calendar and cursor bounds, the
+  inclusive fractional last millisecond of a date end, malformed-call rejection, deterministic ask answers, and a
+  disposable test-instrumented copy of the public conformance package proving the actual returned fixture adapters and
+  absence of unexpected uncertainty independently of the factory input.
 - `test/unit/` holds the repository's own gate: the brand guard and its self-test, the lockfile floors, the bundled
   notices, the dead-code sweep and the repository style (the README, the docs site, the CI workflows and the legacy
   words).
@@ -69,15 +72,17 @@ turn, network request or sign-in. The tests cover:
 - all five raw MCP tools with exact requests, answers, outcomes, arguments and order, note and transcript exports with
   independent file contents and paths, the earlier note still intact after the transcript, and only those files,
   directories and the sentinel symlink in the disposable export root;
-- `plaud.recordings` returning two distinguishable nonempty pages, continuation across a fresh harness instance,
-  consumption of the final cursor after another restart returning the exact empty page or the exact added record,
-  wrong-alias and wrong-owner cursor refusal with no list read, personal isolation, unchanged provider state and no
-  lost recording ids;
+- `plaud.recordings` returning two distinguishable nonempty pages with exact full event answers and independently
+  checked events, continuation across a fresh harness instance, consumption of the final cursor after another restart
+  returning the exact empty page or the exact added record, wrong-alias and wrong-owner cursor refusal with no list
+  read, personal isolation, unchanged provider state and no lost recording ids;
 - host-local `accounts_list`, `accounts_add` and `accounts_remove`: declined asks change nothing, approved add and
   remove change the complete alias list and MCP servers while sibling entries stay identical, durable scratch storage
-  preserves an approved add as three servers across reopen and an approved removal as two across another reopen, and
-  declined, static and unknown removals are refused after reopen without fallthrough, provider calls or fabricated
-  provider effects.
+  preserves an approved add as three servers across reopen, a declined removal as three servers across an immediate
+  reopen before the approved removal, and an approved removal as two across another reopen, while declined, static and
+  unknown removals are refused after reopen without fallthrough, provider calls or fabricated provider effects;
+- an unresolved permission ask counts no completed decision and dispatches no provider call, changes no provider state
+  or export tree and writes no storage until its decision resolves.
 
 The historical unproven paths map to these focused proofs: `cursor-persistence` for `capabilities.methods.events_list`
 (`plaud.recordings`), `rpc-confirmation` for `capabilities.methods.accounts_remove` with the fixture's valid

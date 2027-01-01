@@ -425,13 +425,13 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
         effect = String(event["effect"])
         if (effect === "ask") {
           const attemptsBefore = attempts.length
-          const order = nextOrder++
           const decision = await (options.ask?.({
             action: input.action,
             resources: input.resources,
             metadata: input.metadata,
             source: input.source,
           }) ?? answerAsk?.({ action: input.action, resources: [...input.resources], probe: "normal" }) ?? "approve")
+          const order = nextOrder++
           asks.push({
             order,
             attemptsBefore,
