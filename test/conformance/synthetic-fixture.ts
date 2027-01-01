@@ -183,7 +183,6 @@ function canonicalJson(value: unknown): string {
     const record = value as JsonRecord
     return `{${Object.keys(record)
       .sort()
-      .filter((key) => record[key] !== undefined)
       .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
       .join(",")}}`
   }
@@ -536,19 +535,80 @@ function buildSpec(controls: {
   return spec
 }
 
+function frozenContentProblems(value: unknown, path: string, ancestors: WeakSet<object>): string[] {
+  if (value === null || typeof value !== "object") {
+    if (typeof value === "function" || typeof value === "symbol" || typeof value === "bigint") return [`${path} is not JSON data`]
+    return []
+  }
+  if (ancestors.has(value)) return [`${path} contains a cycle`]
+  ancestors.add(value)
+  const problems: string[] = []
+  if (!Object.isFrozen(value)) problems.push(`${path} is not frozen`)
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) problems.push(`${path} has an unexpected prototype`)
+  } else if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+    problems.push(`${path} has an unexpected prototype`)
+  }
+  if (Object.getOwnPropertySymbols(value).length > 0) problems.push(`${path} has symbol keys`)
+  for (const name of Object.getOwnPropertyNames(value)) {
+    if (Array.isArray(value) && name === "length") continue
+    if (Array.isArray(value) && !/^(?:0|[1-9]\d*)$/.test(name)) {
+      problems.push(`${path}.${name} is not an array index`)
+      continue
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, name)
+    if (descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined) {
+      problems.push(`${path}.${name} must be a data descriptor`)
+      continue
+    }
+    if (descriptor.writable !== false || descriptor.configurable !== false || descriptor.enumerable !== true) {
+      problems.push(`${path}.${name} must be a frozen enumerable data property`)
+    }
+    problems.push(...frozenContentProblems(descriptor.value, `${path}.${name}`, ancestors))
+  }
+  if (Array.isArray(value)) {
+    const length = Object.getOwnPropertyDescriptor(value, "length")
+    if (length === undefined || !("value" in length) || length.writable !== false || length.configurable !== false || length.enumerable !== false) {
+      problems.push(`${path}.length must be a frozen data property`)
+    }
+  }
+  ancestors.delete(value)
+  return problems
+}
+
 function fixtureProblems(fixture: SyntheticProviderFixture, reference: Record<string, unknown>): string[] {
   const actual = fixture as unknown as Record<string, unknown>
   const problems: string[] = []
+  if (!Object.isFrozen(actual)) problems.push("fixture is not frozen")
+  if (Object.getOwnPropertySymbols(actual).length > 0) problems.push("fixture has symbol keys")
+  if (Object.getPrototypeOf(actual) !== Object.prototype && Object.getPrototypeOf(actual) !== null) problems.push("fixture has an unexpected prototype")
   const allowed = new Set(["kind", "plugin", "accounts", "state", "inputs", "expectedEffects", "options", "mcpStatus"])
-  for (const key of Object.keys(actual)) {
+  const values = new Map<string, unknown>()
+  for (const key of Object.getOwnPropertyNames(actual)) {
     if (!allowed.has(key)) problems.push(key)
+    const descriptor = Object.getOwnPropertyDescriptor(actual, key)
+    if (descriptor === undefined || !("value" in descriptor) || descriptor.get !== undefined || descriptor.set !== undefined) {
+      problems.push(`${key} must be a data descriptor`)
+      continue
+    }
+    if (descriptor.writable !== false || descriptor.configurable !== false || descriptor.enumerable !== true) {
+      problems.push(`${key} must be a frozen enumerable data property`)
+    }
+    values.set(key, descriptor.value)
   }
-  if (actual["kind"] !== "synthetic-provider-fixture") problems.push("kind")
+  const required = ["kind", "plugin", "accounts", "state", "inputs", "expectedEffects"]
+  for (const field of required) {
+    if (!values.has(field)) problems.push(`missing ${field}`)
+  }
+  if (values.has("kind") && values.get("kind") !== "synthetic-provider-fixture") problems.push("kind")
   for (const field of ["plugin", "accounts", "state", "inputs", "expectedEffects"]) {
-    if (canonicalJson(actual[field]) !== canonicalJson(reference[field])) problems.push(field)
+    if (values.has(field) && canonicalJson(values.get(field)) !== canonicalJson(reference[field])) problems.push(field)
   }
-  if (Object.hasOwn(actual, "options") && canonicalJson(actual["options"]) !== canonicalJson(reference["options"] ?? {})) problems.push("options")
-  if (Object.hasOwn(actual, "mcpStatus") && canonicalJson(actual["mcpStatus"]) !== canonicalJson(reference["mcpStatus"] ?? {})) problems.push("mcpStatus")
+  if (values.has("options") && canonicalJson(values.get("options")) !== canonicalJson(reference["options"] ?? {})) problems.push("options")
+  if (values.has("mcpStatus") && canonicalJson(values.get("mcpStatus")) !== canonicalJson(reference["mcpStatus"] ?? {})) problems.push("mcpStatus")
+  for (const field of ["accounts", "state", "inputs", "expectedEffects", "options", "mcpStatus"]) {
+    if (values.has(field)) problems.push(...frozenContentProblems(values.get(field), field, new WeakSet()))
+  }
   return problems
 }
 

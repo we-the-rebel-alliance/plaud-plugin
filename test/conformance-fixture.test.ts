@@ -45,6 +45,14 @@ function cloneJson<T>(value: T): T {
   return structuredClone(value)
 }
 
+function freezeDeep<T>(value: T, seen = new WeakSet<object>()): T {
+  if (typeof value !== "object" || value === null) return value
+  if (seen.has(value)) return value
+  seen.add(value)
+  for (const child of Object.values(value)) freezeDeep(child, seen)
+  return Object.freeze(value)
+}
+
 function snapshot(value: unknown): unknown {
   return typeof value === "object" && value !== null ? structuredClone(value) : value
 }
@@ -67,10 +75,7 @@ function createContext(state: Json, account: unknown, effects: SyntheticEffectIn
 }
 
 interface McpAttempt {
-  readonly server: unknown
-  readonly account: unknown
-  readonly tool: unknown
-  readonly arguments: unknown
+  readonly [key: string]: unknown
   ok: boolean
   output?: unknown
   error?: string
@@ -94,7 +99,9 @@ function createBoundary(spec: Json, state: Json) {
     fetchAttempts,
     effects,
     async mcp(rawCall: Json, contextAccount: unknown = rawCall["account"] ?? "work") {
+      const rawSnapshot = snapshot(rawCall)
       const attempt: McpAttempt = {
+        ...(typeof rawSnapshot === "object" && rawSnapshot !== null && !Array.isArray(rawSnapshot) ? (rawSnapshot as Json) : {}),
         server: Object.hasOwn(rawCall, "server") ? rawCall["server"] : undefined,
         account: Object.hasOwn(rawCall, "account") ? rawCall["account"] : undefined,
         tool: Object.hasOwn(rawCall, "tool") ? rawCall["tool"] : undefined,
@@ -203,6 +210,35 @@ describe("the programmatic Plaud synthetic fixture", () => {
     expect(() => createFixture(() => ({ kind: "synthetic-provider-fixture", plugin: "plaud" }) as unknown as SyntheticProviderFixture)).toThrow(/SYNTHETIC_FIXTURE_INVALID/)
     expect(() => createFixture((supplied) => syntheticProviderFixture({ ...(supplied as unknown as Json), plugin: "other" } as unknown as SyntheticProviderFixtureSpec))).toThrow(/SYNTHETIC_FIXTURE_INVALID/)
     expect(() => createFixture((supplied) => syntheticProviderFixture({ ...(supplied as unknown as Json), uncertain: { method: "export" } } as unknown as SyntheticProviderFixtureSpec))).toThrow(/uncertain/)
+    expect(() => createFixture((supplied) => structuredClone(syntheticProviderFixture(supplied)) as SyntheticProviderFixture)).toThrow(/not frozen/)
+    expect(() =>
+      createFixture((supplied) => {
+        const base = syntheticProviderFixture(supplied)
+        const copy: Json = { ...(base as unknown as Json) }
+        Object.defineProperty(copy, "plugin", {
+          enumerable: true,
+          configurable: true,
+          get() {
+            throw new Error("getter invoked")
+          },
+        })
+        return Object.freeze(copy) as unknown as SyntheticProviderFixture
+      }),
+    ).toThrow(/plugin must be a data descriptor/)
+    expect(() =>
+      createFixture((supplied) => {
+        const base = syntheticProviderFixture(supplied)
+        const state = structuredClone(base.state) as Json
+        ;((state["accounts"] as Json)["work"] as Json)["extra"] = undefined
+        return freezeDeep({ ...(base as unknown as Json), state }) as unknown as SyntheticProviderFixture
+      }),
+    ).toThrow(/state/)
+    expect(() =>
+      createFixture((supplied) => freezeDeep({ ...(syntheticProviderFixture(supplied) as unknown as Json), options: { url: "https://extra.plaud.test/mcp" }, mcpStatus: {} }) as unknown as SyntheticProviderFixture),
+    ).toThrow(/options/)
+    expect(
+      createFixture((supplied) => freezeDeep({ ...(syntheticProviderFixture(supplied) as unknown as Json), options: {}, mcpStatus: {} }) as unknown as SyntheticProviderFixture).plugin,
+    ).toBe("plaud")
     expect(() =>
       createFixture((supplied) => {
         const inputs = supplied.inputs as unknown as Json
@@ -417,10 +453,11 @@ describe("the programmatic Plaud synthetic fixture", () => {
       expect((result as { readonly error?: unknown }).error).toBeInstanceOf(Error)
       expect((result as { readonly error: Error }).error.message).toMatch(item.pattern)
       expect(boundary.mcpAttempts.at(-1)).toEqual({
+        ...(snapshot(item.call) as Json),
         server: Object.hasOwn(item.call, "server") ? item.call["server"] : undefined,
         account: Object.hasOwn(item.call, "account") ? item.call["account"] : undefined,
         tool: Object.hasOwn(item.call, "tool") ? item.call["tool"] : undefined,
-        arguments: item.call["arguments"],
+        arguments: snapshot(item.call["arguments"]),
         ok: false,
         error: (result as { readonly error: Error }).error.message,
       })
@@ -512,16 +549,47 @@ describe("the programmatic Plaud synthetic fixture", () => {
       })
     }
 
-    expect(boundary.mcpAttempts.map((attempt) => [attempt.ok, attempt.server, attempt.account, attempt.tool, attempt.arguments])).toEqual([
-      [false, "plaud-work", "work", "get_current_user", { extra: true }],
-      [true, "plaud-work", "work", "get_current_user", {}],
-      [false, "plaud-work", null, "get_current_user", {}],
-      [true, "plaud-work", "work", "get_file", { file_id: "w-1" }],
+    expect(boundary.mcpAttempts).toEqual([
+      {
+        server: "plaud-work",
+        account: "work",
+        tool: "get_current_user",
+        arguments: { extra: true },
+        ok: false,
+        error: "INPUT_INVALID: get_current_user does not accept argument extra. Next step: pass valid synthetic Plaud fixture arguments.",
+      },
+      {
+        server: "plaud-work",
+        account: "work",
+        tool: "get_current_user",
+        arguments: {},
+        ok: true,
+        output: { data: { id: "user-work", nickname: "Ana" } },
+      },
+      {
+        server: "plaud-work",
+        account: null,
+        tool: "get_current_user",
+        arguments: {},
+        ok: false,
+        error: "INPUT_INVALID: account null is not one of the fixture accounts. Next step: pass valid synthetic Plaud fixture arguments.",
+      },
+      {
+        server: "plaud-work",
+        account: "work",
+        tool: "get_file",
+        arguments: { file_id: "w-1" },
+        ok: true,
+        output: {
+          id: "w-1",
+          name: "Weekly sync",
+          created_at: "2026-11-02T09:00:00",
+          start_at: "2026-11-02T09:00:00",
+          duration: 63_000,
+          presigned_url: "https://files.plaud.test/audio/work/w-1.mp3",
+        },
+      },
     ])
-    expect(boundary.mcpAttempts[0]!.error).toMatch(/INPUT_INVALID/)
-    expect(boundary.mcpAttempts[2]!.error).toMatch(/INPUT_INVALID/)
-    expect(boundary.mcpAttempts[1]!.output).toEqual({ data: { id: "user-work", nickname: "Ana" } })
-    expect(boundary.mcpAttempts[3]!.output).toMatchObject({ id: "w-1", name: "Weekly sync" })
     expect(boundary.effects).toEqual([])
     expect(state).toEqual(initial)
   })
@@ -556,48 +624,87 @@ describe("the programmatic Plaud synthetic fixture", () => {
     }
   })
 
-  it("works with a genuine separately loaded public factory and proves actual returned adapters and uncertainty independently", async () => {
+  it("works with genuine separate public factories and proves actual returned adapters, tools and combined substitution rejection through the matching observer", async () => {
     const copyRoot = mkdtempSync(join(tmpdir(), "plaud-contract-copy-"))
     try {
       const source = fileURLToPath(new URL("../node_modules/@we-the-rebel-alliance/plugin-contract", import.meta.url))
-      cpSync(source, copyRoot, { recursive: true })
-      const chunk = join(copyRoot, "dist", "chunks", "chunk-QVJLQOP7.js")
-      writeFileSync(chunk, `${readFileSync(chunk, "utf8")}\nexport { syntheticFixtureSpec };\n`)
-      const conformanceFile = join(copyRoot, "dist", "conformance.js")
-      writeFileSync(conformanceFile, `${readFileSync(conformanceFile, "utf8")}\nexport { syntheticFixtureSpec } from "./chunks/chunk-QVJLQOP7.js";\n`)
-      const other = (await import(pathToFileURL(conformanceFile).href)) as {
+      const cleanRoot = join(copyRoot, "clean")
+      const instrumentedRoot = join(copyRoot, "instrumented")
+      cpSync(source, cleanRoot, { recursive: true })
+      cpSync(source, instrumentedRoot, { recursive: true })
+      const clean = (await import(pathToFileURL(join(cleanRoot, "dist", "conformance.js")).href)) as {
         readonly syntheticProviderFixture: typeof syntheticProviderFixture
         readonly isTrustedSyntheticFixture: (value: unknown) => boolean
-        readonly syntheticFixtureSpec: (value: unknown) => Record<string, unknown> | undefined
       }
-      expect(other.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
-      const fixture = createFixture(other.syntheticProviderFixture)
-      expect(other.isTrustedSyntheticFixture(fixture)).toBe(true)
+      const chunk = join(instrumentedRoot, "dist", "chunks", "chunk-QVJLQOP7.js")
+      writeFileSync(chunk, `${readFileSync(chunk, "utf8")}\nexport { serializeSyntheticFixture };\n`)
+      const conformanceFile = join(instrumentedRoot, "dist", "conformance.js")
+      writeFileSync(conformanceFile, `${readFileSync(conformanceFile, "utf8")}\nexport { serializeSyntheticFixture } from "./chunks/chunk-QVJLQOP7.js";\n`)
+      const instrumented = (await import(pathToFileURL(conformanceFile).href)) as {
+        readonly syntheticProviderFixture: typeof syntheticProviderFixture
+        readonly isTrustedSyntheticFixture: (value: unknown) => boolean
+        readonly serializeSyntheticFixture: (fixture: unknown) => {
+          readonly serialized: {
+            readonly plugin: string
+            readonly accounts: readonly Json[]
+            readonly state: Json
+            readonly inputs: Json
+            readonly expectedEffects: Json
+            readonly uncertain?: unknown
+            readonly mcpTools: readonly Json[]
+            readonly hasFetch: boolean
+            readonly hasAnswerAsk: boolean
+            readonly hasMcp: boolean
+            readonly hasMcpCall: boolean
+          }
+          readonly adapters: {
+            readonly fetch?: typeof fetchPlaudAudio
+            readonly answerAsk?: typeof answerPlaudAsk
+            readonly mcpCall?: typeof callPlaudMcp
+          }
+        }
+      }
+      expect(clean.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+      expect(instrumented.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
+      expect(instrumented.syntheticProviderFixture).not.toBe(clean.syntheticProviderFixture)
+
+      const cleanFixture = createFixture(clean.syntheticProviderFixture)
+      expect(clean.isTrustedSyntheticFixture(cleanFixture)).toBe(true)
+      expect(isTrustedSyntheticFixture(cleanFixture)).toBe(false)
+
+      const fixture = createFixture(instrumented.syntheticProviderFixture)
+      expect(instrumented.isTrustedSyntheticFixture(fixture)).toBe(true)
       expect(isTrustedSyntheticFixture(fixture)).toBe(false)
-      const actual = other.syntheticFixtureSpec(fixture)
-      expect(actual).toBeDefined()
-      if (actual === undefined) return
-      expect(actual["plugin"]).toBe("plaud")
-      expect(actual["uncertain"]).toBeUndefined()
-      const actualMcp = actual["mcp"] as { readonly call: typeof callPlaudMcp; readonly tools: readonly Json[] }
-      expect(actualMcp.call).toBe(callPlaudMcp)
-      expect(actual["fetch"]).toBe(fetchPlaudAudio)
-      expect(actual["answerAsk"]).toBe(answerPlaudAsk)
-      expect(actualMcp.tools).toEqual(TOOL_SPECS)
+      const observed = instrumented.serializeSyntheticFixture(fixture)
+      expect(observed.serialized.plugin).toBe("plaud")
+      expect(observed.serialized.accounts).toEqual(ACCOUNT_SPECS)
+      expect(observed.serialized.state).toEqual(fixture.state)
+      expect(observed.serialized.inputs).toEqual(fixture.inputs)
+      expect(observed.serialized.expectedEffects).toEqual({})
+      expect(observed.serialized.uncertain).toBeUndefined()
+      expect(observed.serialized.mcpTools).toEqual(TOOL_SPECS)
+      expect(observed.serialized.hasFetch).toBe(true)
+      expect(observed.serialized.hasAnswerAsk).toBe(true)
+      expect(observed.serialized.hasMcp).toBe(true)
+      expect(observed.serialized.hasMcpCall).toBe(true)
+      expect(observed.adapters.fetch).toBe(fetchPlaudAudio)
+      expect(observed.adapters.answerAsk).toBe(answerPlaudAsk)
+      expect(observed.adapters.mcpCall).toBe(callPlaudMcp)
+      const actualMcpCall = observed.adapters.mcpCall!
+      const actualAsk = observed.adapters.answerAsk!
+      const actualFetch = observed.adapters.fetch!
 
       const state = cloneJson(fixture.state) as Json
       const effects: SyntheticEffectInput[] = []
       const context = createContext(state, "work", effects)
-      await expect(actualMcp.call({ server: "plaud-work", account: "work", tool: "get_current_user", arguments: { extra: true } }, context)).rejects.toThrow(/INPUT_INVALID/)
-      await expect(actualMcp.call({ server: "plaud-work", account: "work", tool: "get_current_user", arguments: {} }, context)).resolves.toEqual({
+      await expect(actualMcpCall({ server: "plaud-work", account: "work", tool: "get_current_user", arguments: { extra: true } }, context)).rejects.toThrow(/INPUT_INVALID/)
+      await expect(actualMcpCall({ server: "plaud-work", account: "work", tool: "get_current_user", arguments: {} }, context)).resolves.toEqual({
         data: { id: "user-work", nickname: "Ana" },
       })
-      const ask = actual["answerAsk"] as typeof answerPlaudAsk
-      expect(ask({ action: "plaud.export", resources: ["work:get_file"], probe: "refusal" })).toBe("deny")
-      expect(ask({ action: "plaud.export", resources: ["work:get_file"], probe: "normal" })).toBe("approve")
-      const fetchActual = actual["fetch"] as typeof fetchPlaudAudio
-      await expect(fetchActual({ url: "https://files.plaud.test/audio/work/w-1.mp3", method: "GET", headers: {}, body: "x", json: null }, context)).rejects.toThrow(/INPUT_INVALID/)
-      await expect(fetchActual({ url: "https://files.plaud.test/audio/work/w-1.mp3", method: "GET", headers: {}, body: "", json: null }, context)).resolves.toEqual({
+      expect(actualAsk({ action: "plaud.export", resources: ["work:get_file"], probe: "refusal" })).toBe("deny")
+      expect(actualAsk({ action: "plaud.export", resources: ["work:get_file"], probe: "normal" })).toBe("approve")
+      await expect(actualFetch({ url: "https://files.plaud.test/audio/work/w-1.mp3", method: "GET", headers: {}, body: "x", json: null }, context)).rejects.toThrow(/INPUT_INVALID/)
+      await expect(actualFetch({ url: "https://files.plaud.test/audio/work/w-1.mp3", method: "GET", headers: {}, body: "", json: null }, context)).resolves.toEqual({
         status: 200,
         headers: { "content-type": "audio/mpeg", "content-length": String(Buffer.byteLength("fixture audio w-1\n")) },
         body: "fixture audio w-1\n",
@@ -605,16 +712,96 @@ describe("the programmatic Plaud synthetic fixture", () => {
       expect(effects).toEqual([])
       expect(state).toEqual(cloneJson(fixture.state))
 
-      expect(() =>
-        createFixture((supplied) =>
-          other.syntheticProviderFixture({
-            ...(supplied as unknown as Json),
-            mcp: { ...((supplied as unknown as Json)["mcp"] as Json), call: () => ({ data: { id: "substituted" } }) },
-            answerAsk: () => "approve",
-            uncertain: { method: "export" },
-          } as unknown as SyntheticProviderFixtureSpec),
-        ),
-      ).toThrow(/uncertain/)
+      const observeProblems = (candidate: SyntheticProviderFixture): string[] => {
+        const problems: string[] = []
+        if (!instrumented.isTrustedSyntheticFixture(candidate)) problems.push("trust")
+        if (candidate.plugin !== "plaud") problems.push("ownership")
+        const bundle = instrumented.serializeSyntheticFixture(candidate)
+        if (bundle.serialized.plugin !== "plaud") problems.push("ownership")
+        if (bundle.serialized.uncertain !== undefined) problems.push("uncertain")
+        if (canonicalJson(bundle.serialized.mcpTools) !== canonicalJson(TOOL_SPECS)) problems.push("tools")
+        if (bundle.adapters.fetch !== fetchPlaudAudio) problems.push("fetch")
+        if (bundle.adapters.answerAsk !== answerPlaudAsk) problems.push("answerAsk")
+        if (bundle.adapters.mcpCall !== callPlaudMcp) problems.push("mcpCall")
+        return problems
+      }
+      const canonicalJson = (value: unknown): string => JSON.stringify(value)
+      expect(observeProblems(fixture)).toEqual([])
+
+      const substitutions: readonly {
+        readonly name: string
+        readonly expected: readonly string[]
+        readonly substitute: (spec: SyntheticProviderFixtureSpec) => SyntheticProviderFixture
+        readonly publicRejected?: boolean
+      }[] = [
+        {
+          name: "fetch",
+          expected: ["fetch"],
+          substitute: (spec) => instrumented.syntheticProviderFixture({ ...(spec as unknown as Json), fetch: () => ({ status: 200, body: "substituted" }) } as never),
+        },
+        {
+          name: "answerAsk",
+          expected: ["answerAsk"],
+          substitute: (spec) => instrumented.syntheticProviderFixture({ ...(spec as unknown as Json), answerAsk: () => "approve" } as never),
+        },
+        {
+          name: "mcpCall",
+          expected: ["mcpCall"],
+          substitute: (spec) =>
+            instrumented.syntheticProviderFixture({
+              ...(spec as unknown as Json),
+              mcp: { ...((spec as unknown as Json)["mcp"] as Json), call: () => ({ data: { id: "substituted" } }) },
+            } as never),
+        },
+        {
+          name: "tools",
+          expected: ["tools"],
+          substitute: (spec) =>
+            instrumented.syntheticProviderFixture({
+              ...(spec as unknown as Json),
+              mcp: { ...((spec as unknown as Json)["mcp"] as Json), tools: [{ name: "get_current_user", mutating: false, arguments: {} }] },
+            } as never),
+        },
+        {
+          name: "uncertain",
+          expected: ["public"],
+          publicRejected: true,
+          substitute: (spec) => instrumented.syntheticProviderFixture({ ...(spec as unknown as Json), uncertain: { method: "export" } } as never),
+        },
+        {
+          name: "ownership",
+          expected: ["public"],
+          publicRejected: true,
+          substitute: (spec) => instrumented.syntheticProviderFixture({ ...(spec as unknown as Json), plugin: "other" } as never),
+        },
+      ]
+      for (const item of substitutions) {
+        let suppliedSpec: SyntheticProviderFixtureSpec | undefined
+        let combinedFailed = false
+        try {
+          const candidate = createFixture((supplied) => {
+            suppliedSpec = supplied
+            return item.substitute(supplied)
+          })
+          const problems = observeProblems(candidate)
+          if (problems.length > 0) combinedFailed = true
+          for (const expected of item.expected) expect(problems, item.name).toContain(expected)
+        } catch (error) {
+          combinedFailed = true
+          if (item.publicRejected !== true) throw error
+          expect((error as Error).message).toMatch(/SYNTHETIC_FIXTURE_INVALID/)
+        }
+        expect(combinedFailed, item.name).toBe(true)
+        if (suppliedSpec === undefined) throw new Error(`the supplied spec for ${item.name} was not captured`)
+        expect(suppliedSpec.plugin, item.name).toBe("plaud")
+        expect(suppliedSpec.uncertain, item.name).toBeUndefined()
+        expect(suppliedSpec.fetch, item.name).toBe(fetchPlaudAudio)
+        expect(suppliedSpec.answerAsk, item.name).toBe(answerPlaudAsk)
+        expect((suppliedSpec.mcp as { readonly call?: unknown }).call, item.name).toBe(callPlaudMcp)
+        expect((suppliedSpec.mcp as { readonly tools?: unknown }).tools, item.name).toEqual(TOOL_SPECS)
+        const later = createFixture(instrumented.syntheticProviderFixture)
+        expect(observeProblems(later), item.name).toEqual([])
+      }
     } finally {
       rmSync(copyRoot, { recursive: true, force: true })
     }

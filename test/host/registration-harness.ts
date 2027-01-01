@@ -82,6 +82,7 @@ export interface RegistrationHarness {
   readonly attempts: readonly AttemptRecord[]
   readonly effects: readonly SyntheticEffectInput[]
   readonly mcpServers: () => readonly string[]
+  readonly mcpServerConfigs: () => Readonly<Record<string, unknown>>
   readonly rpcMethods: () => readonly string[]
   readonly toolIds: () => readonly string[]
   readonly skillIds: () => readonly string[]
@@ -469,6 +470,7 @@ export async function startRegistrationHarness(options: RegistrationHarnessOptio
     attempts,
     effects,
     mcpServers: () => [...mcpServers.keys()].sort(),
+    mcpServerConfigs: () => Object.fromEntries([...mcpServers.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([name, config]) => [name, structuredClone(config)])),
     rpcMethods: () => Object.keys(rpcDefinition?.methods ?? {}).sort(),
     toolIds: () => [...tools.keys()].sort(),
     skillIds: () => [...skills.keys()].sort(),

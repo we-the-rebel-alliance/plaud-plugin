@@ -33,15 +33,17 @@ A single file runs the same way: `npx vitest run --project unit test/export.test
 - `test/fixture.test.ts` replays `fixtures/conformance.json` through the handlers, so a changed answer fails the test
   instead of drifting from the recording.
 - `test/conformance-fixture.test.ts` proves the programmatic fixture in `test/conformance/synthetic-fixture.ts`:
-  trust checked by the matching caller conformance instance including a genuinely separately loaded public factory,
-  an independent immutable pre-invocation reference compared with the actual factory fields, fresh factory inputs that
-  cannot contaminate later fixtures, rejection of wrong plugin, plain, extra-field or mutated factory results, two
-  synthetic aliases, opt-in newer-kit `options` and `mcpStatus` values, exact adapter answers for all five raw MCP
-  tools, ordered refused and successful attempts through the captured factory adapter, read-only effect counts,
-  complete state validation including sibling content, strict alias, server, null, calendar and cursor bounds, the
-  inclusive fractional last millisecond of a date end, malformed-call rejection, deterministic ask answers, and a
-  disposable test-instrumented copy of the public conformance package proving the actual returned fixture adapters and
-  absence of unexpected uncertainty independently of the factory input.
+  trust checked by the matching caller conformance instance including clean and instrumented genuinely separately
+  loaded public factories, an independent immutable pre-invocation reference compared with exact own data descriptors
+  and recursively frozen public contents, fresh factory inputs that cannot contaminate later fixtures, rejection of
+  wrong plugin, plain, mutable clone, getter, extra-field, nested extra undefined or mutated factory results, two
+  synthetic aliases, opt-in newer-kit `options` and `mcpStatus` defaults and values, exact adapter answers for all five
+  raw MCP tools, full top-level attempts including extras and outputs, ordered refused and successful attempts through
+  the captured factory adapter, read-only effect counts, complete state validation including sibling content, strict
+  alias, server, null, calendar and cursor bounds, the inclusive fractional last millisecond of a date end,
+  malformed-call rejection, deterministic ask answers, and a disposable copy exporting its own
+  `serializeSyntheticFixture` to prove the actual returned adapters, tools and uncertainty independently, including
+  rejection of fetch, answer ask, MCP call, tools, uncertainty and ownership substitutions each tested alone.
 - `test/unit/` holds the repository's own gate: the brand guard and its self-test, the lockfile floors, the bundled
   notices, the dead-code sweep and the repository style (the README, the docs site, the CI workflows and the legacy
   words).
@@ -65,10 +67,12 @@ ordered requests and outcomes, supplies a connected MCP list, durable scratch st
 hooks and explicit asks with full resources and no early dispatch, and quiet skills. There is no embedded SDK, model
 turn, network request or sign-in. The tests cover:
 
-- export planning for the work and personal aliases without a recording read or file write, a declined ask with zero
-  provider attempts and no file, an approved ask writing one exact path, content, mode and hash, plan replay with zero
-  second provider attempts and unchanged file inode and bytes, complete export trees with directories, symlinks, file
-  bytes and modes, and a wrong-account commit refused with nothing written;
+- export planning for the work and personal aliases without a recording read or file write, exact confirmation
+  payloads with account, plan ID and changes, a declined ask with zero provider attempts and no file, an approved ask
+  writing one exact path, content, mode and hash, plan replay with zero second provider attempts and unchanged file
+  inode and bytes, complete export trees with directories, symlinks, file bytes and modes, complete provider and
+  persistent snapshots across every refusal including a decline after approval, and a wrong-account commit refused
+  with nothing written;
 - all five raw MCP tools with exact requests, answers, outcomes, arguments and order, note and transcript exports with
   independent file contents and paths, the earlier note still intact after the transcript, and only those files,
   directories and the sentinel symlink in the disposable export root;
@@ -76,11 +80,12 @@ turn, network request or sign-in. The tests cover:
   checked events, continuation across a fresh harness instance, consumption of the final cursor after another restart
   returning the exact empty page or the exact added record, wrong-alias and wrong-owner cursor refusal with no list
   read, personal isolation, unchanged provider state and no lost recording ids;
-- host-local `accounts_list`, `accounts_add` and `accounts_remove`: declined asks change nothing, approved add and
-  remove change the complete alias list and MCP servers while sibling entries stay identical, durable scratch storage
-  preserves an approved add as three servers across reopen, a declined removal as three servers across an immediate
-  reopen before the approved removal, and an approved removal as two across another reopen, while declined, static and
-  unknown removals are refused after reopen without fallthrough, provider calls or fabricated provider effects;
+- host-local `accounts_list`, `accounts_add` and `accounts_remove`: exact confirmation payloads include the account
+  and operation alias, declined asks change nothing, approved add and remove change the complete alias list and MCP
+  servers while sibling entries stay identical, and the harness reopens immediately after every approval or refusal
+  checking exact persisted storage contents, exact server configs, aliases, provider state and sibling identities,
+  preserving three servers across declined and approved controls and two after approved removal, with the final
+  packed probe answered and attempted exactly;
 - an unresolved permission ask counts no completed decision and dispatches no provider call, changes no provider state
   or export tree and writes no storage until its decision resolves.
 
