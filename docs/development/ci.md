@@ -1,8 +1,8 @@
 # CI
 
 Every job runs on the organisation's own runners: the `boxd-public` scale set for this public repository. No job uses a
-GitHub-hosted runner, every action is pinned by commit, and the CI-class reusable workflows are called at `master`; the
-release pins the reviewed commit.
+GitHub-hosted runner, and every action is pinned by commit. The plugin CI is called at `master`, the repository check
+v2 is pinned to `1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1`, and the release pins the reviewed commit.
 
 ## The organisation's reusable workflow
 
@@ -25,9 +25,12 @@ Three jobs in `ci.yml` are this repository's own checks and standards calls:
 - `brand` runs `node scripts/brand-guard.mjs --self-test`, which plants a product name and a stale allowlist entry and
   fails unless both are caught, then `node scripts/brand-guard.mjs`, which reads every runtime file and fails on a name
   that `scripts/brand-allowlist.json` does not hold for it.
-- `repo-check` calls `reusable-repository-check.yml` at `master` with `kind: plugin`, the organisation's repository
-  standards check (decision 0058): the README's sections and managed header, the `AGENTS.md` baseline and its line
-  budget, `CODEOWNERS`, the docs pins, the workflows' pins and runner labels, and the house style.
+- `repo-check` calls `reusable-repository-check-v2.yml` pinned to `1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1`
+  with `scripts_ref` at the same commit, `kind: plugin`, `check_site_assets: true` and `check_llms: true`, the
+  organisation's repository standards check (decision 0058): the README's sections and managed header, the `AGENTS.md`
+  baseline and its line budget, `CODEOWNERS`, the docs pins, the workflows' pins and runner labels, and the house style;
+  it also builds the site and rejects any loaded script, stylesheet, image or font from another host, and proves the
+  site publishes a non-empty `llms.txt`.
 
 ## The required check
 

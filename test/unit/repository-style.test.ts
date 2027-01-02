@@ -130,7 +130,8 @@ describe("the docs site", () => {
     expect(config).toContain("site_name: plaud-plugin")
     expect(config).toContain("repo_url: https://github.com/we-the-rebel-alliance/plaud-plugin")
     for (const section of ["Getting started:", "Guides:", "Reference:", "Development:"]) expect(config).toContain(section)
-    for (const asset of ["docs/stylesheets/extra.css", "docs/javascripts/mermaid-init.js"]) expect(exists(asset), `${asset} exists`).toBe(true)
+    expect(exists("docs/stylesheets/extra.css"), "docs/stylesheets/extra.css exists").toBe(true)
+    expect(exists("docs/javascripts/mermaid-init.js"), "the unused Mermaid initialiser is absent").toBe(false)
   })
 
   test("pins every requirement with ==", () => {
@@ -275,10 +276,16 @@ describe("CI", () => {
     expect(exists("scripts/brand-allowlist.json")).toBe(true)
   })
 
-  test("calls the org's repository standards check, at master, with the repository's kind", () => {
+  test("calls the pinned org repository standards check v2 with site assets and llms checks", () => {
     const standards = jobs["repo-check"]
-    expect(standards?.uses).toBe(reusable("reusable-repository-check.yml"))
-    expect(standards?.with).toEqual({ runner: "boxd-public", kind: "plugin" })
+    expect(standards?.uses).toBe("we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1")
+    expect(standards?.with).toEqual({
+      runner: "boxd-public",
+      kind: "plugin",
+      scripts_ref: "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1",
+      check_site_assets: true,
+      check_llms: true,
+    })
     expect(standards?.steps).toBeUndefined()
   })
 
