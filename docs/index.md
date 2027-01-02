@@ -9,13 +9,16 @@ It is for a person with a Plaud device who works in OpenCode and wants what they
 title of the meeting, when it started, how long it ran, and a file on disk when the words themselves are needed.
 Several Plaud accounts can be signed in at once, one per alias.
 
-```mermaid
-flowchart LR
-  A[OpenCode] --> B[Plaud plugin]
-  B -->|MCP tools| C[Plaud hosted MCP server]
-  C --> D[Your recordings]
-  B -->|export| E[File inside an export root]
-```
+## How it fits together
+
+The table reads as directed links from the source to the target.
+
+| Source | Through | Target |
+|---|---|---|
+| OpenCode | leads to | Plaud plugin |
+| Plaud plugin | MCP tools | Plaud hosted MCP server |
+| Plaud hosted MCP server | serves | Your recordings |
+| Plaud plugin | export | File inside an export root |
 
 ## Where to start
 
